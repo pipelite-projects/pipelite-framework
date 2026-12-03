@@ -23,7 +23,10 @@ package io.pipelite.dsl.split;
  */
 public final class SplitHeaders {
 
-    /** The id of the split, a {@code String}: the same for every element of one run of the split. */
+    /**
+     * The id of the split, a {@code String}: the same for every element of one run of the split, and the same each time
+     * that run is repeated (it is the idempotency key of the exchange that was split).
+     */
     public static final String ID = "Pipelite-Split-Id";
 
     /** The position of the element in the collection, an {@code Integer} counted from zero. */
@@ -31,6 +34,13 @@ public final class SplitHeaders {
 
     /** The number of elements of the split, an {@code Integer}. */
     public static final String SIZE = "Pipelite-Split-Size";
+
+    /**
+     * The splits that enclose this one, when a split is inside another, a {@code String}. It is for the framework: the
+     * {@code aggregate} that closes the inner split uses it to give the exchange back the id, the position and the size
+     * of the outer one. Its format is not part of the API.
+     */
+    public static final String OUTER = "Pipelite-Split-Outer";
 
     private SplitHeaders() {
     }

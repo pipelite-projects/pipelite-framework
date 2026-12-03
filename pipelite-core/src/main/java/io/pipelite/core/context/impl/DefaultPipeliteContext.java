@@ -43,6 +43,9 @@ import io.pipelite.core.flow.execution.deadletter.DeadLetteredExchangeFactory;
 import io.pipelite.core.flow.execution.deadletter.FileDeadLetterQueueRepository;
 import io.pipelite.core.flow.barrier.BarrierCoordinator;
 import io.pipelite.core.flow.barrier.BarrierFileRepository;
+import io.pipelite.core.flow.aggregate.AggregateFileRepository;
+import io.pipelite.core.flow.aggregate.AggregateMaintenanceService;
+import io.pipelite.core.flow.aggregate.AggregateRepository;
 import io.pipelite.core.flow.barrier.BarrierMaintenanceService;
 import io.pipelite.core.flow.barrier.BarrierRepository;
 import io.pipelite.core.flow.execution.dump.FileFlowExecutionDumpRepository;
@@ -115,6 +118,12 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
 
     private static final Duration DEFAULT_BARRIER_SCAN_PERIOD = Duration.ofSeconds(30);
 
+    // Same "state/" namespacing convention (issue #163) - a file for each group that waits.
+    private static final String AGGREGATE_HOME_SUBFOLDER = "state/aggregate";
+
+    private static final Duration DEFAULT_AGGREGATE_SCAN_PERIOD = Duration.ofSeconds(5);
+    private static final Duration DEFAULT_AGGREGATE_TIMEOUT = Duration.ofHours(1);
+
     private static final int DEFAULT_MAX_SOURCE_WORKER_POOL_SIZE = 200;
     private static final String SOURCE_WORKER_POOL_THREAD_ROLE = "pool";
     private static final long SOURCE_WORKER_POOL_SHUTDOWN_TIMEOUT_SECONDS = 30L;
@@ -165,6 +174,10 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
     // Not final, same reasoning as deadLetterQueueRepository below: ConfigurablePipeliteContext#
     // setBarrierRepository(...) may replace the default before start() (issue #150).
     private BarrierRepository barrierRepository;
+    private AggregateRepository aggregateRepository;
+    private Duration aggregateScanPeriod = DEFAULT_AGGREGATE_SCAN_PERIOD;
+    private Duration aggregateDefaultTimeout = DEFAULT_AGGREGATE_TIMEOUT;
+    private boolean aggregateMaintenanceRegistered = false;
     private final BarrierCoordinator barrierCoordinator;
     private Duration barrierScanPeriod = DEFAULT_BARRIER_SCAN_PERIOD;
     private boolean barrierMaintenanceRegistered = false;
@@ -218,6 +231,7 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
         // Durable by default (issue #150), like the retry dumps and the inbox: an exchange that waits at a barrier
         // has been acknowledged to its inbox, so losing it in a restart would lose the order.
         barrierRepository = new BarrierFileRepository(PipeliteHome.resolve(BARRIER_HOME_SUBFOLDER));
+        aggregateRepository = new AggregateFileRepository(PipeliteHome.resolve(AGGREGATE_HOME_SUBFOLDER));
         barrierCoordinator = new BarrierCoordinator(this);
 
         flowRegistry = new DefaultFlowRegistry();
@@ -344,6 +358,39 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
     }
 
     @Override
+    public void setAggregateRepository(AggregateRepository repository) {
+        this.aggregateRepository = Preconditions.notNull(repository, "repository is required and cannot be null");
+    }
+
+    @Override
+    public void setAggregateScanPeriod(Duration period) {
+        Preconditions.notNull(period, "period is required and cannot be null");
+        if (period.isZero() || period.isNegative()) {
+            throw new IllegalArgumentException("the period of the maintenance of the aggregates must be positive, got " + period);
+        }
+        this.aggregateScanPeriod = period;
+    }
+
+    @Override
+    public void setAggregateDefaultTimeout(Duration timeout) {
+        Preconditions.notNull(timeout, "timeout is required and cannot be null");
+        if (timeout.isZero() || timeout.isNegative()) {
+            throw new IllegalArgumentException("the default timeout of the aggregates must be positive, got " + timeout);
+        }
+        this.aggregateDefaultTimeout = timeout;
+    }
+
+    @Override
+    public AggregateRepository getAggregateRepository() {
+        return aggregateRepository;
+    }
+
+    @Override
+    public Duration getAggregateDefaultTimeout() {
+        return aggregateDefaultTimeout;
+    }
+
+    @Override
     public void setBarrierRepository(BarrierRepository repository) {
         this.barrierRepository = Preconditions.notNull(repository, "repository is required and cannot be null");
     }
@@ -461,6 +508,13 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
         if (!barrierMaintenanceRegistered) {
             serviceManager.registerService(new BarrierMaintenanceService(barrierCoordinator, barrierScanPeriod));
             barrierMaintenanceRegistered = true;
+        }
+
+        // the groups of the aggregates are looked after on a schedule (issue #163): the ones whose time is over, and
+        // what a crash left closed by the timeout but not released
+        if (!aggregateMaintenanceRegistered) {
+            serviceManager.registerService(new AggregateMaintenanceService(this, aggregateScanPeriod));
+            aggregateMaintenanceRegistered = true;
         }
 
         // start services

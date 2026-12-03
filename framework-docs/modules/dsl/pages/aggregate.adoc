@@ -1,0 +1,108 @@
+= Aggregate
+:description: Holding the exchanges that reach a step, in groups, and letting one exchange go on when a group is complete
+
+The *Aggregator* Enterprise Integration Pattern collects exchanges that arrive separately and lets *one* exchange go on, built from the group. In Pipelite it is the `.aggregate(...)` step. It has two uses:
+
+* putting back together the elements of a xref:split.adoc[split];
+* passing exchanges on in a block: the exchanges of a flow that are processed in parallel, the results of several flows, a batch of messages every so often.
+
+It does not depend on a split: it works on the exchanges that reach it, whoever sent them. An aggregate is not a xref:barrier.adoc[barrier]: a barrier only makes an exchange wait for the completion of other flows and combines nothing.
+
+== After a split
+
+[source,java]
+----
+FlowDefinition flow = Pipelite.defineFlow("price-order")
+    .fromSource("queue://orders-in")
+    .split("each-line")                              // <1>
+    .process("price", linePricer)                    // <2>
+    .aggregate("collect")                            // <3>
+    .process("total", orderTotal)                    // <4>
+    .toSink("kafka://priced-orders")
+    .build();
+----
+<1> Each line of the order goes on as an exchange of its own.
+<2> The steps after the split run once for each line.
+<3> `aggregate(name)` closes the nearest split before it: it holds the lines of one run of the split until all of them have arrived.
+<4> One exchange goes on, whose payload is the list of the results, *in the order of the collection*, however late an element arrived (a retried one, say).
+
+The group of the elements of a split is told by `Pipelite-Split-Id` and complete when as many exchanges as `Pipelite-Split-Size` have arrived (see xref:split.adoc#_the_headers_of_the_split[The headers of the split]). When the collection is empty there is nothing to wait for: the aggregate lets go on one exchange with an empty list. Splits can be nested, and each `aggregate(name)` closes the nearest one that is still open; an `aggregate(name)` with no split before it is refused when the flow is defined.
+
+A group that is not complete in time, because an element failed for good and will never arrive, goes to the dead letter queue after a time that is set for the context, one hour by default:
+
+[source,java]
+----
+context.setAggregateDefaultTimeout(Duration.ofMinutes(10));
+----
+
+For another timeout, or to let a group go on without the exchanges that did not arrive, use the form with settings below.
+
+== The settings
+
+[source,java]
+----
+.aggregate("batch", a -> a
+    .correlateBy(c -> c.headerName("tenant"))        // <1>
+    .expect(100)                                     // <2>
+    .release(Release.all())                          // <3>
+    .timeout(Duration.ofSeconds(5))                  // <4>
+    .onTimeout(TimeoutAction.RELEASE))               // <5>
+----
+<1> The key of a group: the same key is the same group, read from a header (`headerName`) or an expression (`expression`), as for a xref:barrier.adoc#_the_key[barrier]. Optional: without it every exchange that reaches the step belongs to the one group that is open, a batch.
+<2> A group is complete when this many different exchanges have arrived. `expectFromHeader("size")` reads the number from a header of the exchanges (it is the same on all of them). Without either, the group is closed by the timeout alone, and `onTimeout` must be `RELEASE`.
+<3> What goes on: `Release.all()` (the default) is one exchange whose payload is the list of the payloads; `Release.first()` is the first exchange of the group, unchanged; `Release.aggregate(exchanges -> ...)` hands the exchanges to your function and its result is the payload.
+<4> How long a group waits, counted from its first arrival. Required.
+<5> What happens to a group that the timeout closes before it is complete. Required.
+
+Mistakes in the settings are reported when the flow is defined.
+
+=== When the timeout closes a group
+
+[cols="1,3"]
+|===
+|`TimeoutAction.RELEASE`
+|The exchanges that arrived go on, as the group would have, flagged as incomplete (below). With no `expect` it is how a batch is closed *by time*: `expect(100)` plus `timeout(5s)` and `RELEASE` is "a block of 100 exchanges, or whatever arrived in five seconds".
+
+|`TimeoutAction.DEAD_LETTER`
+|Each exchange of the group goes to the dead letter queue, with an exception that says how many arrived and how many were expected. Nothing is lost, and nothing goes on.
+|===
+
+The timeout is checked on a schedule, so a group is closed at the first run after its time, up to five seconds late by default (`setAggregateScanPeriod(Duration)`).
+
+An exchange that arrives for a group that is already closed, released or given up, is *late*: it goes to the dead letter queue with an `AggregateLateException`, and does not start a group that would never be complete.
+
+== What goes on
+
+The exchange that leaves the aggregate has the headers of the first exchange of the group (in the order of the collection for the elements of a split), without the headers of the split they came from, plus:
+
+[cols="2,1,3"]
+|===
+|Header |Type |Content
+
+|`Pipelite-Aggregate-Size`
+|`Integer`
+|How many exchanges made the group.
+
+|`Pipelite-Aggregate-Expected`
+|`Integer`
+|How many were expected. Absent when the aggregate does not expect a number.
+
+|`Pipelite-Aggregate-Incomplete`
+|`Boolean`
+|`true` when the timeout closed the group before it was complete. Absent otherwise.
+|===
+
+They are constants of `io.pipelite.dsl.aggregate.AggregateHeaders`, and headers like any other: they cross to another system only if the flow asks for it with `propagateHeaders(...)`.
+
+It carries the properties of the exchange whose arrival completed the group (the return address, for instance), except when the timeout released it: then it has none. It has an xref:core:exchange.adoc#_idempotency_key[idempotency key] of its own, the same each time that group is released again.
+
+== Guarantees and limits
+
+* *Released once.* The state of each group is kept on disk, in the Pipelite Home folder (`state/aggregate`), and updated atomically for its key. When arrivals come at the same time, the one that completes the group carries it on, once. A group that is waiting survives a restart.
+* *Acknowledged when parked.* An exchange is acknowledged to its inbox when it is written to the group, not when the group is released. If the process stops while the group is released, the arrival that completed it comes back from the inbox and releases it again (at-least-once downstream, as everywhere in the framework).
+* *Counted once.* An exchange counts as the work it carries, its idempotency key, so one that is delivered twice is one contribution.
+* *Serializable.* The payloads and the headers of the exchanges that wait are written to disk, so the payloads must be serializable.
+* *The cost of a group.* The state of a group is rewritten whenever an exchange arrives, so a group of very many large payloads is not what an aggregate is for: a few thousand small contributions is a reasonable limit.
+* *Barriers.* An exchange parked at an aggregate has completed its execution for the barriers that await its flow; the exchange that goes on continues the execution of the arrival that completed the group.
+
+TIP: The state of the aggregates is a public extension point, `AggregateRepository`: `ConfigurablePipeliteContext#setAggregateRepository(...)` replaces it, for instance with `AggregateInMemoryRepository` in a test, which keeps nothing across a restart.

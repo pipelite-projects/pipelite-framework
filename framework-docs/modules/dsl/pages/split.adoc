@@ -61,12 +61,14 @@ Each element carries three headers, defined as constants in `io.pipelite.dsl.spl
 |The number of elements.
 |===
 
+The id of the split is the idempotency key of the exchange that was split, so it is the same each time that run is repeated. When a split is inside another, the elements of the inner one also carry `Pipelite-Split-Outer`, with what the outer one said, which `aggregate` uses to give the outer headers back; its format is not part of the API.
+
 They are headers like any other: a step can read them, and `toRoute(...)` can use them in an expression. They leave the flow only if it asks for them with `propagateHeaders(...)`.
 
 == Behavior
 
 * The elements go *one after the other*, in order, on the thread of the flow. The split returns when the last element has gone through the rest of the flow.
-* An *empty collection* is valid: no element is produced and nothing continues after the split.
+* An *empty collection* is valid: no element is produced and nothing continues after the split, unless an xref:aggregate.adoc[aggregate] closes it: that one lets go on an exchange with an empty list.
 * A payload that is not a `Collection` is a failure of the split step, handled by the error handling of the flow like any other.
 * The execution of the exchange that was split ends when the last element has gone through. The barriers that await the flow, the key of an ordered source and the acknowledgement of the durable inbox are released then. If the application stops before, the exchange is delivered again and split again, and the idempotency keys of the elements are the same.
 
@@ -77,4 +79,4 @@ A step that fails for an element is handled for that element, by the error handl
 * With `.withRetry(...)`, `.withErrorChannel(...)` or `.withExceptionHandler(...)`, the failure is retried or dead-lettered *on its own*, resuming at the step that failed with that element, and the other elements go on. A retry never repeats the elements that already went through.
 * Without any of them the default handler logs the failure and stops that element, and the other elements go on.
 
-NOTE: Putting the elements back together into one exchange is not something a split does. A step that collects exchanges into a batch is a separate one.
+NOTE: Putting the elements back together into one exchange is not something a split does: it is the step `.aggregate(...)`, see xref:aggregate.adoc[Aggregate]. `.split("open-items")` followed by `.aggregate("collect")` gives back one exchange with the list of the results, in the order of the collection.
