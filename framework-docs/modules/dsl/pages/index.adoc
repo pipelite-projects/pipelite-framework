@@ -43,6 +43,9 @@ The interface hierarchy ensures that the Java compiler enforces the correct sequ
 |xref:split.adoc[Split]
 |Splitting a collection payload into one exchange per element, each continuing through the flow on its own.
 
+|xref:aggregate.adoc[Aggregate]
+|Holding the exchanges that reach a step, in groups, and letting one exchange go on when a group is complete: the elements of a split, or a batch.
+
 |xref:barrier.adoc[Barrier]
 |Making an exchange wait for the completion of other flows, for the same business key.
 

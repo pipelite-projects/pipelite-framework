@@ -47,6 +47,12 @@ import java.util.Objects;
 class SplitterNode extends AbstractFlowNode implements PipeliteContextAware {
 
     private ExchangeFactory exchangeFactory;
+    private SplitClosure closure;
+
+    /** The step that puts the elements back together, told when there is none to send. */
+    void setClosure(SplitClosure closure) {
+        this.closure = closure;
+    }
 
     @Override
     public void setPipeliteContext(InternalPipeliteContext pipeliteContext) {
@@ -70,16 +76,27 @@ class SplitterNode extends AbstractFlowNode implements PipeliteContextAware {
         if (next == null) {
             return;
         }
+        if (elements.isEmpty()) {
+            if (closure != null) {
+                closure.splitWasEmpty(exchange);
+            }
+            return;
+        }
 
-        final String splitId = exchange.getInput().getId();
-        final int size = elements.size();
         final String idempotencyKey = exchange.getIdempotencyKey();
+        // The same each time this split is run again, so the elements of a repetition join the group of the first run.
+        final String splitId = idempotencyKey != null ? idempotencyKey : exchange.getInput().getId();
+        final int size = elements.size();
+        final String outer = outerFramesOf(exchange);
         int position = 0;
         for (Object element : elements) {
             final ExchangeImpl child = exchangeFactory.deriveExchange(exchange, element);
             child.putHeader(SplitHeaders.ID, splitId);
             child.putHeader(SplitHeaders.INDEX, position);
             child.putHeader(SplitHeaders.SIZE, size);
+            if (outer != null) {
+                child.putHeader(SplitHeaders.OUTER, outer);
+            }
             if (idempotencyKey != null) {
                 // A piece of work of its own: the same one every time the split is run again.
                 child.setProperty(IOKeys.IDEMPOTENCY_KEY_PROPERTY_NAME, idempotencyKey + "-" + position);
@@ -88,6 +105,22 @@ class SplitterNode extends AbstractFlowNode implements PipeliteContextAware {
             postProcessExchange(child);
             next.process(exchangeFactory.nextExchange(child));
         }
+    }
+
+    /**
+     * When the exchange is itself an element of an enclosing split, that split's id, position and size are about to be
+     * replaced by this one's: they are kept, after the frames of the splits outside it, so the aggregate that closes this
+     * split can give them back. {@code null} when there is no enclosing split.
+     */
+    private static String outerFramesOf(ExchangeImpl exchange) {
+        final String existing = exchange.tryGetHeader(SplitHeaders.OUTER).orElse(null);
+        final String id = exchange.tryGetHeader(SplitHeaders.ID).orElse(null);
+        if (id == null) {
+            return existing;
+        }
+        final String frame = id + "|" + exchange.tryGetHeader(SplitHeaders.INDEX).orElse("0")
+            + "|" + exchange.tryGetHeader(SplitHeaders.SIZE).orElse("0");
+        return existing == null ? frame : existing + ";" + frame;
     }
 
     private static Collection<?> elementsOf(ExchangeImpl exchange) {

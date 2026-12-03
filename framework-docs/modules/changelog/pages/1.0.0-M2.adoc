@@ -97,6 +97,11 @@ declare the artifacts without a version (see xref:getting-started:installation.a
 
 == New
 
+* *Aggregate.* A flow can hold the exchanges that reach a step in groups and let one exchange go on, built from the
+group, with `.aggregate(...)`: `.aggregate(name)` puts back together the elements of the nearest `split`, and
+`.aggregate(name, a -> ...)` groups by a key, a number and a time, for a batch of exchanges passed on in a block.
+The state is on Pipelite Home and survives a restart; a group that does not fill in time is released as it is or sent
+to the dead letter queue. See xref:dsl:aggregate.adoc[Aggregate].
 * *Barrier.* A flow can make an exchange wait until other flows have completed their work for the same
 business key, with `.barrier(...)`. It is a new step: existing flows are not affected. See
 xref:dsl:barrier.adoc[Barrier].
