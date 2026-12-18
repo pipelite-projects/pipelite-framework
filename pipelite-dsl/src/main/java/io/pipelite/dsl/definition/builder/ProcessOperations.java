@@ -19,6 +19,8 @@ import io.pipelite.dsl.process.PayloadTransformer;
 import io.pipelite.dsl.process.Processor;
 import io.pipelite.dsl.route.RecipientList;
 import io.pipelite.dsl.route.RoutingTable;
+import io.pipelite.dsl.aggregate.AggregateConfigurator;
+import io.pipelite.dsl.aggregate.AggregateOperations;
 import io.pipelite.dsl.barrier.BarrierConfigurator;
 import io.pipelite.dsl.barrier.BarrierOperations;
 
@@ -55,6 +57,25 @@ public interface ProcessOperations extends BuildOperations {
      * {@link io.pipelite.dsl.split.SplitHeaders}.
      */
     ProcessOperations split(String name);
+
+    /**
+     * Puts back together the elements of the nearest {@link #split(String) split} before it: the exchanges of one run of
+     * the split are held until all of them have arrived, and then one exchange goes on, whose payload is the list of
+     * their payloads in the order of the collection. When the collection is empty, the exchange that goes on carries an
+     * empty list. A group that is not complete in time (an element failed for good) goes to the dead letter queue; the
+     * time is the default of the context, see {@code ConfigurablePipeliteContext#setAggregateDefaultTimeout}. For other
+     * settings use {@link #aggregate(String, AggregateConfigurator)}.
+     *
+     * @throws IllegalStateException if there is no split before it that no aggregate has closed
+     */
+    ProcessOperations aggregate(String name);
+
+    /**
+     * Holds the exchanges that reach this step, in groups, until a group is complete, and then lets one exchange go
+     * on, built from the group: a batch of exchanges passed on in a block, the exchanges of a flow processed in
+     * parallel, the results of several flows. It does not depend on a split. See {@link AggregateOperations}.
+     */
+    ProcessOperations aggregate(String name, AggregateConfigurator aggregateConfigurator);
 
     /**
      * Makes the exchange that reaches this step wait until the executions of other flows have completed, and then

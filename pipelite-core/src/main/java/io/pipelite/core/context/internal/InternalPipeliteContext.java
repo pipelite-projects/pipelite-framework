@@ -56,6 +56,12 @@ public interface InternalPipeliteContext extends PipeliteContext {
 
     ExchangeFactory getExchangeFactory();
 
+    /** Where the aggregates keep the groups of exchanges that wait to be complete (issue #163). */
+    io.pipelite.core.flow.aggregate.AggregateRepository getAggregateRepository();
+
+    /** How long a group of an aggregate that does not say waits before it is closed by time (issue #163). */
+    java.time.Duration getAggregateDefaultTimeout();
+
     /** Where the barriers keep the exchanges that wait for other flows (issue #150). */
     BarrierRepository getBarrierRepository();
 

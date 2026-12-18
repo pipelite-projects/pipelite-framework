@@ -111,6 +111,18 @@ See xref:split.adoc[Split] for complete documentation.
 .process("step-1", processor)           // runs once for each element
 ----
 
+== aggregate
+
+Holds the exchanges that reach the step, in groups, until a group is complete, and then lets one exchange go on, built from the group. `aggregate(name)` closes the nearest `split`; `aggregate(name, a -> ...)` groups by a key, a number or a time.
+See xref:aggregate.adoc[Aggregate] for complete documentation.
+
+[source,java]
+----
+.split("split-items")
+.process("step-1", processor)
+.aggregate("collect")                   // one exchange, with the list of the results
+----
+
 == barrier
 
 Makes the exchange wait until other flows have completed their work for the same key, and then lets it go on unchanged.

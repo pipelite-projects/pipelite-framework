@@ -32,4 +32,12 @@ public final class SplitNodeFactory {
         return new SplitterNode();
     }
 
+    /** Tells the split {@code splitter} which step closes it, so that it can say when it had no element. */
+    public static void closedBy(FlowNode splitter, SplitClosure closure) {
+        if (!(splitter instanceof SplitterNode node)) {
+            throw new IllegalArgumentException("not a split: " + splitter);
+        }
+        node.setClosure(closure);
+    }
+
 }

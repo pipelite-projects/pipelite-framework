@@ -23,7 +23,10 @@ import io.pipelite.core.definition.builder.error.ErrorChannelBuilder;
 import io.pipelite.core.definition.builder.retry.RetryBuilder;
 import io.pipelite.core.definition.builder.internal.Builder;
 import io.pipelite.core.definition.builder.route.RouteDefinitionBuilder;
+import io.pipelite.core.definition.builder.aggregate.AggregateSpecBuilder;
 import io.pipelite.core.definition.builder.barrier.BarrierSpecBuilder;
+import io.pipelite.core.flow.aggregate.AggregateNodeFactory;
+import io.pipelite.dsl.aggregate.AggregateConfigurator;
 import io.pipelite.core.flow.barrier.BarrierNodeFactory;
 import io.pipelite.dsl.barrier.BarrierConfigurator;
 import io.pipelite.core.flow.DeadLetterChannelExceptionHandler;
@@ -56,6 +59,9 @@ import java.util.function.Function;
 public class FlowDefinitionBuilder implements FlowOperations {
 
     private final Builder<FlowDefinitionImpl> builder;
+
+    // The splits that no aggregate has closed yet, the nearest last (issue #163).
+    private final java.util.Deque<FlowNode> openSplits = new java.util.ArrayDeque<>();
 
     private final ExpressionParser expressionParser;
     private final ConditionEvaluator conditionEvaluator;
@@ -179,6 +185,34 @@ public class FlowDefinitionBuilder implements FlowOperations {
         final FlowNode splitNode = SplitNodeFactory.splitter();
         final ProcessorDefinition splitDefinition = new ProcessorDefinitionImpl(name, splitNode);
         builder.with(target -> target.addProcessorDefinition(splitDefinition));
+        openSplits.addLast(splitNode);
+        return this;
+    }
+
+    @Override
+    public ProcessOperations aggregate(String name) {
+        Preconditions.hasText(name, "name must have text");
+        if (openSplits.isEmpty()) {
+            throw new IllegalStateException(String.format(
+                "aggregate(\"%s\") puts back together the elements of a split, and there is no split before it that "
+                    + "is not closed already: use aggregate(name, a -> ...) to say how the exchanges are grouped", name));
+        }
+        final FlowNode aggregateNode = AggregateNodeFactory.aggregate(AggregateSpecBuilder.closingASplit());
+        SplitNodeFactory.closedBy(openSplits.removeLast(), AggregateNodeFactory.closureOf(aggregateNode));
+        final ProcessorDefinition aggregateDefinition = new ProcessorDefinitionImpl(name, aggregateNode);
+        builder.with(target -> target.addProcessorDefinition(aggregateDefinition));
+        return this;
+    }
+
+    @Override
+    public ProcessOperations aggregate(String name, AggregateConfigurator configurator) {
+        Preconditions.hasText(name, "name must have text");
+        Objects.requireNonNull(configurator, "configurator is required and cannot be null");
+        final AggregateSpecBuilder specBuilder = new AggregateSpecBuilder();
+        configurator.configure(specBuilder);
+        final FlowNode aggregateNode = AggregateNodeFactory.aggregate(specBuilder.build());
+        final ProcessorDefinition aggregateDefinition = new ProcessorDefinitionImpl(name, aggregateNode);
+        builder.with(target -> target.addProcessorDefinition(aggregateDefinition));
         return this;
     }
 

@@ -169,6 +169,37 @@ public class SplitterNodeTest {
     }
 
     @Test
+    public void givenAnIdempotencyKey_thenTheIdOfTheSplitIsThatKeySoARepetitionJoinsTheSameGroup() {
+        final ExchangeImpl parent = exchangeFactory.createExchange(List.of("a"));
+        parent.setProperty(IOKeys.IDEMPOTENCY_KEY_PROPERTY_NAME, "order-7");
+
+        wired().process(parent);
+
+        assertEquals("order-7", after.received.get(0).tryGetHeader(SplitHeaders.ID).orElseThrow());
+    }
+
+    @Test
+    public void givenASplitInsideASplit_thenTheHeadersOfTheOuterOneAreKeptForTheAggregateThatClosesTheInnerOne() {
+        final ExchangeImpl outerElement = exchangeFactory.createExchange(List.of("x", "y"));
+        outerElement.putHeader(SplitHeaders.ID, "outer-1");
+        outerElement.putHeader(SplitHeaders.INDEX, 4);
+        outerElement.putHeader(SplitHeaders.SIZE, 9);
+
+        wired().process(outerElement);
+
+        final ExchangeImpl inner = after.received.get(0);
+        assertEquals(Integer.valueOf(2), inner.tryGetHeaderAs(SplitHeaders.SIZE, Integer.class).orElseThrow());
+        assertEquals("outer-1|4|9", inner.tryGetHeader(SplitHeaders.OUTER).orElseThrow());
+    }
+
+    @Test
+    public void givenASplitOutsideAnyOther_thenThereAreNoOuterFrames() {
+        wired().process(exchangeFactory.createExchange(List.of("x")));
+
+        assertFalse(after.received.get(0).hasHeader(SplitHeaders.OUTER));
+    }
+
+    @Test
     public void givenAPayloadThatIsNotACollection_thenTheFailureIsHandledOnceForTheExchange() {
         final SplitterNode subject = wired();
         final List<Throwable> handled = new ArrayList<>();

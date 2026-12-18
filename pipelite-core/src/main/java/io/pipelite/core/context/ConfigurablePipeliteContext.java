@@ -99,6 +99,28 @@ public interface ConfigurablePipeliteContext extends PipeliteContext {
     void setBarrierScanPeriod(java.time.Duration period);
 
     /**
+     * Overrides where the aggregates keep the groups that wait to be complete (issue #163) - by default a file-backed one
+     * under {@code PipeliteHome}, which survives a restart. {@code AggregateInMemoryRepository} is the zero-I/O
+     * alternative, for a short-lived test. Must be called before {@link PipeliteContext#start()}.
+     */
+    void setAggregateRepository(io.pipelite.core.flow.aggregate.AggregateRepository repository);
+
+    /**
+     * How often the aggregates are looked after (issue #163): the groups whose time is over are closed and released, or
+     * sent to the dead letter queue, and the tombstones of the groups that are done with are forgotten. A group is
+     * closed at the first run after its time, so up to this long late. Defaults to five seconds. Must be called before
+     * {@link PipeliteContext#start()}.
+     */
+    void setAggregateScanPeriod(java.time.Duration period);
+
+    /**
+     * How long a group waits before it is closed by time, for the {@code aggregate(name)} that puts back together the
+     * elements of a split and has no setting of its own (issue #163). Defaults to one hour; the group goes to the dead
+     * letter queue. Must be called before {@link PipeliteContext#start()}.
+     */
+    void setAggregateDefaultTimeout(java.time.Duration timeout);
+
+    /**
      * Sets the node id of the identifiers the context generates (message ids, retry and dead letter entries, barrier
      * waits), a number from 0 to 1023 (issue #169). The identifiers of two instances that have different node ids are
      * never the same, so give every instance of an application its own. When it is not called the value of the
