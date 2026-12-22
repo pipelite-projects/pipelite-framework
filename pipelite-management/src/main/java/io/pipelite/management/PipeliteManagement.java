@@ -22,6 +22,7 @@ import io.pipelite.dsl.definition.FlowDefinition;
 
 import java.util.Collection;
 import java.util.Optional;
+import io.pipelite.core.flow.execution.deadletter.DeadLetterFilter;
 
 /**
  * What a management tool reads from the context of a running application. It is kept apart from {@link
@@ -82,4 +83,36 @@ public final class PipeliteManagement {
             .map(new FlowConfigurationReader(context)::read);
     }
 
+    /**
+     * Whether the dead letter queue can be read: the built-in one can, a repository of the application if it implements
+     * {@link io.pipelite.core.flow.execution.deadletter.BrowsableDeadLetterQueueRepository}. Where it cannot, the
+     * methods on dead letters throw {@link UnsupportedOperationException}.
+     */
+    public boolean canReadDeadLetters() {
+        return new DeadLetterQueueReader(context).canRead();
+    }
+
+    /**
+     * The entries of the dead letter queue the filter admits, newest first, a page at a time.
+     *
+     * @param page which page, the first being 0
+     * @param size how many entries in a page, from 1 to 1000
+     */
+    public Page<DeadLetterSummary> findDeadLetters(DeadLetterFilter filter, int page, int size) {
+        return new DeadLetterQueueReader(context).find(filter, page, size);
+    }
+
+    /** The entry with that id, with the headers and the payload of its exchange; empty if there is none. */
+    public Optional<DeadLetter> findDeadLetter(String id) {
+        return new DeadLetterQueueReader(context).findById(id);
+    }
+
+    /**
+     * Takes the entry with that id out of the dead letter queue, for good.
+     *
+     * @return {@code false} if there is no entry with that id
+     */
+    public boolean removeDeadLetter(String id) {
+        return new DeadLetterQueueReader(context).remove(id);
+    }
 }

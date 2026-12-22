@@ -47,6 +47,9 @@ becomes a `toRoute(...)`; a list without them, `toRecipientList("queue://a", "qu
 * *Moved types.* `SourceConcurrencyConfigurer` and `ExecutorType` moved from `io.pipelite.spi` to
 `io.pipelite.dsl.definition`. Update the imports of code that configures the concurrency of a queue
 source.
+* *The time of a dead letter is an `Instant`.* `DeadLetteredExchange#getCreationTime()` returns an `Instant` instead
+of a `LocalDateTime`, and its constructor takes one. It concerns a `DeadLetterQueueRepository` of your own. The
+entries already in the built-in queue are still read: their time is taken as one of the zone of the machine.
 * *A flow cannot read from a sink-only channel.* `fromSource("slf4j://...")` used to start and then
 receive nothing; it now fails when the context starts.
 * *HTTP:* a request whose exchange cannot be accepted is answered with `500`.
@@ -103,6 +106,9 @@ each step and where it sends exchanges, and the configuration in effect, default
 need it, and `PipeliteContext` does not change. A channel adapter can list the settings of its endpoints with
 `Endpoint#describeSourceOptions()` and `describeSinkOptions()`, without the values of the sensitive ones. See
 xref:core:management.adoc[Management].
+* *Reading the dead letter queue.* Through `pipelite-management` the entries of the dead letter queue can be listed,
+read with their headers and payload, and removed. A repository of the application offers this by implementing
+`BrowsableDeadLetterQueueRepository`. See xref:core:management.adoc#_the_dead_letter_queue[Management].
 * *Aggregate.* A flow can hold the exchanges that reach a step in groups and let one exchange go on, built from the
 group, with `.aggregate(...)`: `.aggregate(name)` puts back together the elements of the nearest `split`, and
 `.aggregate(name, a -> ...)` groups by a key, a number and a time, for a batch of exchanges passed on in a block.

@@ -62,6 +62,19 @@ FlowDefinition flow = Pipelite.defineFlow("flow-with-error-channel")
 
 `err.toDLQ()` targets the framework's built-in dead letter queue instead, with no flow to write.
 
+== Dead letter queue
+
+The built-in queue takes the exchanges sent to it with `toDLQ()`, and those a xref:dsl:aggregate.adoc[aggregate] or a
+xref:dsl:barrier.adoc[barrier] gives up. By default each entry is a file of Pipelite Home, under `state/dlq`. A
+management tool lists, reads and removes them through `pipelite-management`, see
+xref:management.adoc#_the_dead_letter_queue[Management].
+
+`ConfigurablePipeliteContext#setDeadLetterQueueRepository(...)` replaces the place where they are kept. A repository
+has one method it must have, `DeadLetterQueueRepository#save`. To let management tools read it too, implement
+`BrowsableDeadLetterQueueRepository`, which adds `find` (newest first, from an offset), `count`, `findById` and
+`remove`. They are called while flows are writing, and the id they are given comes from outside: do not use it as a
+path or in a query as it is.
+
 == Custom Exception Handler
 
 For anything the two options above don't cover, `withExceptionHandler(handler)` hands the

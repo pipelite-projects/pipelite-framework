@@ -126,17 +126,20 @@ public class LockedFileStore {
      * another thread in this JVM. Also removes this file name's own {@code .lock} file, best
      * effort, once the data-file deletion's own lock is released - a lingering one is harmless
      * (the next caller just recreates it), so a failure here is logged nowhere and simply ignored.
+     *
+     * @return whether there was a file to delete
      */
-    public void deleteLocked(String fileName) {
-        withLocks(fileName, file -> {
+    public boolean deleteLocked(String fileName) {
+        return withLocks(fileName, file -> {
+            final boolean deleted;
             try (FileChannel lockChannel = openLockChannel(fileName);
                  FileLock lock = lockChannel.lock()) {
-                Files.deleteIfExists(file);
+                deleted = Files.deleteIfExists(file);
             } catch (IOException exception) {
                 throw new IllegalStateException(String.format("Unable to delete locked file '%s'", file), exception);
             }
             deleteLockFileQuietly(fileName);
-            return null;
+            return deleted;
         });
     }
 

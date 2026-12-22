@@ -1,0 +1,34 @@
+/*
+ * Copyright (C) 2023-2024 the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.pipelite.management;
+
+import java.util.Map;
+
+/**
+ * An entry of the dead letter queue with the exchange it holds. Headers and payload are as the flow had them, with
+ * nothing hidden: who shows them decides who can see them.
+ *
+ * @param summary        what the list says of the entry
+ * @param stackTrace     the stack trace of the failure
+ * @param headers        the headers of the exchange
+ * @param payload        the payload of the exchange
+ * @param idempotencyKey the idempotency key of the exchange
+ * @param decodingError  why the exchange could not be read back, in which case there are no headers, payload or key;
+ *                       {@code null} if it could
+ */
+public record DeadLetter(DeadLetterSummary summary, String stackTrace, Map<String, Object> headers, Object payload,
+                         String idempotencyKey, String decodingError) {
+}

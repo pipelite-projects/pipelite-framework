@@ -171,13 +171,13 @@ public class LockedFileStoreTest {
     @Test
     public void shouldDeleteAnExistingFile() {
         subject.writeLocked("state.txt", "value");
-        subject.deleteLocked("state.txt");
+        Assert.assertTrue(subject.deleteLocked("state.txt"));
         Assert.assertFalse(Files.exists(directory.resolve("state.txt")));
     }
 
     @Test
     public void shouldNotThrowWhenDeletingAFileThatDoesNotExist() {
-        subject.deleteLocked("never-written.txt");
+        Assert.assertFalse(subject.deleteLocked("never-written.txt"));
     }
 
     @Test
