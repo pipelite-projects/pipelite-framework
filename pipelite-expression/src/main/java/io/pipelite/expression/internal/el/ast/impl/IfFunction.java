@@ -15,14 +15,17 @@
  */
 package io.pipelite.expression.internal.el.ast.impl;
 
-import java.math.BigDecimal;
-
 import io.pipelite.expression.internal.el.ast.AbstractLazyFunction;
+import io.pipelite.expression.internal.el.ast.BooleanOperand;
 import io.pipelite.expression.internal.el.ast.LazyObject;
 import io.pipelite.expression.internal.el.ast.LazyParams;
 import io.pipelite.expression.internal.el.ast.Type;
 import io.pipelite.common.support.Preconditions;
 
+/**
+ * {@code IF(cond, a, b)}. The condition is read as {@link BooleanOperand} does; a {@code null} or blank condition is
+ * refused.
+ */
 public class IfFunction extends AbstractLazyFunction {
 
     public IfFunction(String name) {
@@ -33,9 +36,9 @@ public class IfFunction extends AbstractLazyFunction {
     public LazyObject lazyEval(LazyParams lazyParams) {
         LazyObject parameter = lazyParams.get(0);
         Preconditions.notNull(parameter, "At least one parameter is required");
-        Object result = parameter.eval();
-        boolean isTrue = !result.equals(BigDecimal.ZERO) || result.equals(Boolean.TRUE);
-        return isTrue ? lazyParams.get(1) : lazyParams.get(2);
+        Boolean condition = BooleanOperand.of(parameter.eval(), conversionService);
+        Preconditions.notNull(condition, "Condition of IF is required");
+        return condition ? lazyParams.get(1) : lazyParams.get(2);
     }
 
 }

@@ -110,6 +110,10 @@ public class DefaultConversionService implements ConversionService {
                             targetType.getName());
                 }
                 Object result = converter.convert(source);
+                // A converter gives no value for a blank text
+                if (result == null) {
+                    return null;
+                }
                 if (targetType.isAssignableFrom(result.getClass())) {
                     return targetType.cast(result);
                 }

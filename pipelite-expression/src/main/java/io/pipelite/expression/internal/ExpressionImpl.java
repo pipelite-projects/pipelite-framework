@@ -30,6 +30,7 @@ import io.pipelite.expression.internal.el.Token;
 import io.pipelite.expression.internal.el.TokenType;
 import io.pipelite.expression.internal.el.ast.AbstractLazyFunction;
 import io.pipelite.expression.internal.el.ast.BeanPathExpression;
+import io.pipelite.expression.internal.el.ast.BooleanOperand;
 import io.pipelite.expression.internal.el.ast.HexLiteral;
 import io.pipelite.expression.internal.el.ast.LazyObject;
 import io.pipelite.expression.internal.el.ast.LazyParams;
@@ -233,6 +234,9 @@ public class ExpressionImpl implements Expression {
     private Object tryConvert(Object source, Type targetType) {
         if (source == null) {
             return null;
+        }
+        else if (targetType == Type.BOOLEAN) {
+            return BooleanOperand.of(source, conversionService);
         }
         else if (targetType.getJavaType().equals(source.getClass())) {
             return source;
