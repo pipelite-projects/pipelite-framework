@@ -36,9 +36,11 @@ import java.util.function.IntSupplier;
  * WriteBufferWaterMark}, and Reactive Streams backpressure.
  *
  * <p>This class knows nothing about the queue itself — callers pass their own queue's current size
- * as an {@link IntSupplier} at each call, read while holding this gate's lock, so the read and the
- * blocking decision are consistent with each other even though the actual add/remove against the
- * queue happens outside that lock (in the caller, immediately before/after).
+ * as an {@link IntSupplier} at each call, read while holding this gate's lock. The actual add/remove
+ * against the queue happens outside that lock (in the caller, immediately before/after), so the queue
+ * can drain while the pressure is being engaged: {@link #beforeEnqueue} reads the size again before
+ * it waits. The supplier must see what other threads did to the queue, as the size of a concurrent
+ * collection does.
  */
 public class QueuePressureGate {
 
@@ -71,7 +73,8 @@ public class QueuePressureGate {
     }
 
     /**
-     * Call before adding an item to the queue, passing the queue's current size (before the add).
+     * Call before adding an item to the queue, passing the queue's current size (before the add), which may be read
+     * more than once.
      * Blocks the calling thread while pressure is currently engaged, regardless of the size just
      * passed — engaging is a one-way decision made here on the way up, never independently
      * re-decided by a later, possibly-stale read of size, so a burst of producer calls arriving at
@@ -84,7 +87,15 @@ public class QueuePressureGate {
                 pressured = true;
             }
             while (pressured) {
-                released.await();
+                // The queue is emptied outside this lock: a consumer that looked at the gate before the pressure was
+                // engaged woke nobody, and once the queue is empty none will look again. Read the size after engaging:
+                // either that consumer is seen here, or it sees the pressure (issue #227).
+                if (currentSize.getAsInt() <= lowWatermark) {
+                    pressured = false;
+                    released.signalAll();
+                } else {
+                    released.await();
+                }
             }
         } finally {
             lock.unlock();

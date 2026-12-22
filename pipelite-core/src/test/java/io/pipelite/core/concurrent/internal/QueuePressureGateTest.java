@@ -68,6 +68,24 @@ public class QueuePressureGateTest {
         Assert.assertFalse(producer.isAlive());
     }
 
+    /** Issue #227: the queue empties between the read that finds it full and the engaging of the pressure. */
+    @Test(timeout = 5000)
+    public void shouldNotBlockWhenTheQueueEmptiesWhileThePressureIsBeingEngaged() throws InterruptedException {
+        final QueuePressureGate gate = new QueuePressureGate(10, 2);
+        final AtomicInteger reads = new AtomicInteger();
+
+        gate.beforeEnqueue(() -> {
+            if (reads.getAndIncrement() > 0) {
+                return 0;
+            }
+            // the consumer takes the last items: there is no pressure yet, so it wakes nobody
+            gate.afterDequeue(() -> 0);
+            return 10;
+        });
+
+        Assert.assertFalse(gate.isPressured());
+    }
+
     @Test
     public void shouldNotBlockWhileUnderHighWatermark() throws InterruptedException {
         final QueuePressureGate gate = new QueuePressureGate(10, 2);
