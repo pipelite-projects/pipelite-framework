@@ -124,6 +124,10 @@ beanProperty(Payload, 'totalAmount') > 100
 The `ExpressionFilterNode` evaluates the expression on each `Exchange`.
 If the evaluation returns `false`, message processing stops.
 
+An expression that yields `null` or a blank text, such as `Headers['flag']` on an exchange without that header, is
+an error, handled as any failure of a step. To filter such an exchange out instead, compare the value, for a text
+header with `Headers['flag'] == 'true'`.
+
 === In toRoute
 
 [source,java]
