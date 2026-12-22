@@ -5,3 +5,4 @@
 ** xref:core:flow-configuration.adoc[FlowConfiguration SPI]
 ** xref:core:processors.adoc[Processors and Transformers]
 ** xref:core:error-handling.adoc[Error Handling]
+** xref:core:management.adoc[Management]

@@ -1,0 +1,35 @@
+= Management
+:description: pipelite-management, the access to a running context for management tools
+
+`pipelite-management` is for tools that show what a running application is doing. An application does not need it:
+the code of a flow works with xref:flows.adoc[`PipeliteContext`].
+
+[source,xml,subs="attributes+"]
+----
+<dependency>
+    <groupId>{project-group-id}</groupId>
+    <artifactId>pipelite-management</artifactId>
+    <version>{project-version}</version>
+</dependency>
+----
+
+== PipeliteManagement
+
+`PipeliteManagement.of(context)` gives the management view of a context the framework created, started or not.
+
+== Listing the registered flows
+
+`getFlowDefinitions()` gives the definitions of the flows registered in the context, in the order they were
+registered.
+
+[source,java]
+----
+PipeliteManagement management = PipeliteManagement.of(context);
+
+for (FlowDefinition flow : management.getFlowDefinitions()) {
+    System.out.println(flow.getFlowName() + " reads " + flow.sourceDefinition().getUrl());
+}
+----
+
+The collection is a read-only copy: it cannot be changed, and a flow registered later does not appear in it. The
+flows the framework builds for itself, such as the one that runs the retries, are not listed.

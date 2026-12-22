@@ -97,6 +97,9 @@ declare the artifacts without a version (see xref:getting-started:installation.a
 
 == New
 
+* *A module for management tools.* `pipelite-management` gives a tool that shows what a running application is
+doing its own access to the context, starting with the list of the registered flows. An application does not need
+it, and `PipeliteContext` does not change. See xref:core:management.adoc[Management].
 * *Aggregate.* A flow can hold the exchanges that reach a step in groups and let one exchange go on, built from the
 group, with `.aggregate(...)`: `.aggregate(name)` puts back together the elements of the nearest `split`, and
 `.aggregate(name, a -> ...)` groups by a key, a number and a time, for a batch of exchanges passed on in a block.

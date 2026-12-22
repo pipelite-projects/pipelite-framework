@@ -457,6 +457,11 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
     }
 
     @Override
+    public Collection<FlowDefinition> getFlowDefinitions() {
+        return List.copyOf(flowDefinitions);
+    }
+
+    @Override
     public void addChannelConfigurer(ChannelConfigurer<?> configurer) {
         channelAdapterManager.addChannelConfigurer(configurer);
     }
