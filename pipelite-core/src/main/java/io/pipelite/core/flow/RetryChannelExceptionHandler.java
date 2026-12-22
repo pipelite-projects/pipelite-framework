@@ -102,6 +102,19 @@ public class RetryChannelExceptionHandler implements ExceptionHandler, DeclaresD
         this.exhaustionExceptionHandler = exhaustionExceptionHandler;
     }
 
+    public int getMaxAttempts() {
+        return maxAttempts;
+    }
+
+    /** The wait between the attempts, or {@code null} to retry as soon as possible. */
+    public Backoff getBackoff() {
+        return backoff;
+    }
+
+    public FlowExecutionDump.ExhaustionAction getExhaustionAction() {
+        return exhaustionAction;
+    }
+
     public ExceptionHandler getExhaustionExceptionHandler() {
         return exhaustionExceptionHandler;
     }

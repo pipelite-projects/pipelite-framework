@@ -16,6 +16,7 @@
 package io.pipelite.spi.endpoint;
 
 import io.pipelite.spi.source.Source;
+import java.util.List;
 
 /**
  * A channel's address, resolved: what a flow reads from ({@link #createSource()}) and writes to
@@ -45,4 +46,18 @@ public interface Endpoint {
         throw new UnsupportedOperationException(getEndpointURL() + " cannot be used as a destination");
     }
 
+    /**
+     * The settings in effect of this endpoint as a source, defaults included, for a tool that shows how an
+     * application is configured (issue #198). Only those of the adapter: what the framework owns, such as the schedule
+     * of a polling source, it describes itself. A setting that is not to be shown is given as
+     * {@link EndpointOption#secret}. None by default.
+     */
+    default List<EndpointOption> describeSourceOptions() {
+        return List.of();
+    }
+
+    /** As {@link #describeSourceOptions()}, for this endpoint as a sink. */
+    default List<EndpointOption> describeSinkOptions() {
+        return List.of();
+    }
 }

@@ -145,8 +145,10 @@ public class FlowFactory {
             previousProcessor = processor;
         }
 
+        Endpoint sinkEndpoint = null;
         if(endpointDefinition != null){
             final Endpoint toEndpoint = endpointFactory.createEndpoint(endpointDefinition);
+            sinkEndpoint = toEndpoint;
             final EndpointURL toEndpointURL = toEndpoint.getEndpointURL();
 
             // The adapter's Producer knows nothing of flows: it is wrapped in the node that ends the chain.
@@ -174,7 +176,7 @@ public class FlowFactory {
                 flowName, sourceEndpointURL, exceptionHandler);
         }
 
-        return new Flow(flowName, sourceEndpointURL.getResource(), sourceEndpoint, consumer);
+        return new Flow(flowName, sourceEndpointURL.getResource(), sourceEndpoint, sinkEndpoint, consumer);
     }
 
     /**
@@ -229,8 +231,7 @@ public class FlowFactory {
         if (!(consumer instanceof DurableInboxAware)) {
             return;
         }
-        final boolean enabled = sourceEndpointURL.getProperties()
-            .getAsBooleanOrDefault(DurableInboxProperties.DURABLE_INBOX, true);
+        final boolean enabled = DurableInboxProperties.isEnabled(sourceEndpointURL.getProperties());
         final DurableInbox durableInbox = enabled
             ? context.getDurableInboxProvider().forFlow(flowName)
             : NoOpDurableInbox.INSTANCE;

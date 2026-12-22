@@ -19,6 +19,9 @@ import io.pipelite.common.support.Preconditions;
 import io.pipelite.spi.endpoint.Endpoint;
 import io.pipelite.spi.endpoint.EndpointURL;
 import io.pipelite.spi.endpoint.Producer;
+import io.pipelite.spi.endpoint.EndpointOption;
+import java.util.List;
+import org.slf4j.event.Level;
 
 public class Slf4jEndpoint implements Endpoint {
 
@@ -38,4 +41,12 @@ public class Slf4jEndpoint implements Endpoint {
         return new Slf4jProducer(this);
     }
 
+    @Override
+    public List<EndpointOption> describeSinkOptions() {
+        return List.of(
+            EndpointOption.of(Slf4jConstants.LEVEL_PROPERTY_NAME,
+                getProperties().getOrDefault(Slf4jConstants.LEVEL_PROPERTY_NAME, Level.INFO.name())),
+            EndpointOption.of(Slf4jConstants.MESSAGE_PROPERTY_NAME,
+                getProperties().getOrDefault(Slf4jConstants.MESSAGE_PROPERTY_NAME, "{}")));
+    }
 }

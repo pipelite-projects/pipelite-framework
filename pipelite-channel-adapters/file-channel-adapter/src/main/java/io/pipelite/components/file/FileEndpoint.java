@@ -20,6 +20,9 @@ import io.pipelite.spi.endpoint.Endpoint;
 import io.pipelite.spi.endpoint.EndpointURL;
 import io.pipelite.spi.endpoint.Producer;
 import io.pipelite.spi.source.Source;
+import io.pipelite.spi.endpoint.EndpointOption;
+import java.util.List;
+import io.pipelite.spi.endpoint.EndpointProperties;
 
 public class FileEndpoint implements Endpoint {
 
@@ -51,4 +54,31 @@ public class FileEndpoint implements Endpoint {
         return new FileProducer(this, configuration);
     }
 
+    @Override
+    public List<EndpointOption> describeSourceOptions() {
+        final EndpointProperties properties = getProperties();
+        return List.of(
+            EndpointOption.of(FileConstants.MODE_PROPERTY_NAME,
+                properties.getOrDefault(FileConstants.MODE_PROPERTY_NAME, FileConstants.MODE_TAIL)),
+            EndpointOption.of(FileConstants.CHARSET_PROPERTY_NAME,
+                properties.getOrDefault(FileConstants.CHARSET_PROPERTY_NAME, FileConstants.DEFAULT_CHARSET)),
+            EndpointOption.of(FileConstants.START_POSITION_PROPERTY_NAME,
+                properties.getOrDefault(FileConstants.START_POSITION_PROPERTY_NAME, FileConstants.START_POSITION_END)),
+            EndpointOption.of(FileConstants.RECORD_MAPPER_PROPERTY_NAME, configuration
+                .resolveMapper(properties.get(FileConstants.RECORD_MAPPER_PROPERTY_NAME)).getClass().getName()),
+            EndpointOption.of(FileConstants.SKIP_LINES_PROPERTY_NAME,
+                properties.getOrDefault(FileConstants.SKIP_LINES_PROPERTY_NAME, "0")),
+            EndpointOption.of("stateDirectory", configuration.getStateDirectory()));
+    }
+
+    @Override
+    public List<EndpointOption> describeSinkOptions() {
+        final EndpointProperties properties = getProperties();
+        return List.of(
+            EndpointOption.of(FileConstants.CHARSET_PROPERTY_NAME,
+                properties.getOrDefault(FileConstants.CHARSET_PROPERTY_NAME, FileConstants.DEFAULT_CHARSET)),
+            EndpointOption.of(FileConstants.APPEND_PROPERTY_NAME,
+                Boolean.parseBoolean(properties.getOrDefault(FileConstants.APPEND_PROPERTY_NAME, "false"))),
+            EndpointOption.of("allowedWriteDirectory", configuration.getAllowedWriteDirectory().orElse(null)));
+    }
 }

@@ -102,8 +102,12 @@ public class DefaultEndpointFactory implements EndpointFactory {
         if (configured.settings() != null && configured.settings().getIdempotencyKey() != null) {
             idempotencyKeys.put(endpoint, configured.settings().getIdempotencyKey());
         }
-        final Object configurer = configured.settings() != null ? configured.settings() : sinkSettings;
-        if (configurer instanceof PropagatesHeaders propagatesHeaders && !propagatesHeaders.headerPropagation().isNone()) {
+        Object configurer = configured.settings() != null ? configured.settings() : sinkSettings;
+        if (configurer == null && endpointDefinition instanceof SinkDefinition) {
+            // a sink the flow did not configure: whether it has headers to propagate is in its settings all the same
+            configurer = channel.newSinkConfigurer();
+        }
+        if (configurer instanceof PropagatesHeaders propagatesHeaders) {
             headerPropagations.put(endpoint, propagatesHeaders.headerPropagation());
         }
         return endpoint;
@@ -112,6 +116,11 @@ public class DefaultEndpointFactory implements EndpointFactory {
     @Override
     public HeaderPropagation headerPropagationOf(Endpoint endpoint) {
         return headerPropagations.getOrDefault(endpoint, HeaderPropagation.none());
+    }
+
+    @Override
+    public java.util.Optional<HeaderPropagation> supportedHeaderPropagationOf(Endpoint endpoint) {
+        return java.util.Optional.ofNullable(headerPropagations.get(endpoint));
     }
 
     @Override

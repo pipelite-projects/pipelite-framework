@@ -100,6 +100,11 @@ public class HttpChannelAdapter implements ChannelAdapter, ContextEventListener 
         }
     }
 
+    /** The settings of the server the sources share. */
+    HttpChannelConfiguration configuration() {
+        return configuration;
+    }
+
     public void registerSource(String resource, HttpSource source){
         if(sourcesByResource.containsKey(resource)){
             throw new IllegalStateException(String.format("Consumer resource '%s' already added", resource));

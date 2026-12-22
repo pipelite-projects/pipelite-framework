@@ -26,12 +26,18 @@ public class Flow {
     private final String name;
     private final String endpointURI;
     private final Endpoint sourceEndpoint;
+    private final Endpoint sinkEndpoint;
     private final Consumer consumer;
 
     public Flow(String name, String endpointURI, Endpoint sourceEndpoint, Consumer consumer) {
+        this(name, endpointURI, sourceEndpoint, null, consumer);
+    }
+
+    public Flow(String name, String endpointURI, Endpoint sourceEndpoint, Endpoint sinkEndpoint, Consumer consumer) {
         this.name = name;
         this.endpointURI = endpointURI;
         this.sourceEndpoint = sourceEndpoint;
+        this.sinkEndpoint = sinkEndpoint;
         this.consumer = consumer;
     }
 
@@ -45,6 +51,11 @@ public class Flow {
 
     public Endpoint getSourceEndpoint() {
         return sourceEndpoint;
+    }
+
+    /** The endpoint the flow ends in, or {@code null} if it has no sink. */
+    public Endpoint getSinkEndpoint() {
+        return sinkEndpoint;
     }
 
     public void supply(ExchangeImpl exchange){

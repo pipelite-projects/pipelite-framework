@@ -73,3 +73,42 @@ An address is `protocol://resource`: the parameters and the user info of a URL a
 credentials. Two flows are linked when a destination of one is the source of the other. The placeholders of sources and
 sinks are resolved; the destinations of steps and of the error channel are reported as written, which is how the
 framework uses them.
+
+== The configuration of a flow
+
+`describeFlow(flowName)` says what a running flow is configured to do, defaults included, so that a setting nobody
+wrote can be seen too. It is empty for a flow that is not registered, and throws `IllegalStateException` before the
+context has started: the settings are the ones of what runs the flow.
+
+[source,java]
+----
+FlowConfigurationDescription description = management.describeFlow("orders").orElseThrow();
+
+for (ConfigurationSection section : description.sections()) {
+    for (ConfigurationOption option : section.options()) {
+        System.out.println(section.name() + "." + option.name() + " = "
+            + (option.sensitive() ? "******" : option.value()));
+    }
+}
+----
+
+[cols="1,1,3"]
+|===
+|Section |`SectionKind` |What it holds
+
+|`source` |`SOURCE` |whether there is a durable inbox, the idempotency key, the headers it propagates, the schedule of
+a polling source, then the settings of the channel adapter
+|`concurrency` |`CONCURRENCY` |of a queue source: how many exchanges are processed at once, and `orderedBy`
+|one for each step, with its name |`STEP` |the expression of a filter, the routes of a router, the destinations of a
+wire tap or a recipient list, the settings of an aggregate or a barrier. A step with nothing to set has no options
+|`sink` |`SINK` |the headers it propagates and the settings of the channel adapter
+|`retry` |`RETRY` |attempts and backoff, for a flow with `withRetry(...)`
+|`errorHandling` |`ERROR_HANDLING` |`onFailure`, what is done with an exchange that failed (after the retries, if
+there are any): `DISCARD`, `DEAD_LETTER_QUEUE`, `DEAD_LETTER_CHANNEL` with its `target`, or `EXCEPTION_HANDLER` with
+the class of the `handler`
+|===
+
+Values are text. A setting that is a password or a token is `sensitive` and has no value: the channel adapter does not
+hand it over. The settings of an adapter are the ones it lists, never the parameters of a URL or the configuration of a
+client as a whole. Addresses are written as in the shape of a flow. Expressions of filters, routes and correlations are
+shown as written.

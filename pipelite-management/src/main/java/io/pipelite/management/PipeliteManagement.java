@@ -70,4 +70,16 @@ public final class PipeliteManagement {
             .map(new FlowTopologyReader(context)::read);
     }
 
+    /**
+     * What the flow named {@code flowName} is configured to do, defaults included: its source, the concurrency, the
+     * settings of its steps and of its sink, the retries and what is done with a failure.
+     *
+     * @return empty if no flow with that name is registered.
+     * @throws IllegalStateException if the context has not started yet: the settings are the ones of what runs the flow.
+     */
+    public Optional<FlowConfigurationDescription> describeFlow(String flowName) {
+        return context.getFlowDefinition(flowName)
+            .map(new FlowConfigurationReader(context)::read);
+    }
+
 }

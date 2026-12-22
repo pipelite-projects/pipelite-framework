@@ -99,8 +99,10 @@ declare the artifacts without a version (see xref:getting-started:installation.a
 
 * *A module for management tools.* `pipelite-management` gives a tool that shows what a running application is
 doing its own access to the context: the list of the registered flows, and for each of them its source, the kind of
-each step and where it sends exchanges. An application does not need
-it, and `PipeliteContext` does not change. See xref:core:management.adoc[Management].
+each step and where it sends exchanges, and the configuration in effect, defaults included. An application does not
+need it, and `PipeliteContext` does not change. A channel adapter can list the settings of its endpoints with
+`Endpoint#describeSourceOptions()` and `describeSinkOptions()`, without the values of the sensitive ones. See
+xref:core:management.adoc[Management].
 * *Aggregate.* A flow can hold the exchanges that reach a step in groups and let one exchange go on, built from the
 group, with `.aggregate(...)`: `.aggregate(name)` puts back together the elements of the nearest `split`, and
 `.aggregate(name, a -> ...)` groups by a key, a number and a time, for a batch of exchanges passed on in a block.

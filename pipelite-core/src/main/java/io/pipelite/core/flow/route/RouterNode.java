@@ -40,12 +40,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import io.pipelite.core.context.internal.DescribesConfiguration;
+import java.util.LinkedHashMap;
+import io.pipelite.core.context.internal.Addresses;
+import io.pipelite.dsl.route.Condition;
+import io.pipelite.dsl.route.ExpressionCondition;
+import io.pipelite.dsl.route.PayloadTypeCondition;
+import java.util.stream.Collectors;
 
 /**
  * Package-private since #82: construct via {@link RouteNodeFactory#router(RoutingTable,
  * TextExpressionEvaluator)}.
  */
-class RouterNode extends AbstractFlowNode implements PipeliteContextAware, FlowExitNode, DeclaresDestinations {
+class RouterNode extends AbstractFlowNode implements PipeliteContextAware, FlowExitNode, DeclaresDestinations, DescribesConfiguration {
 
     private final Logger sysLogger = LoggerFactory.getLogger(getClass());
 
@@ -134,5 +141,31 @@ class RouterNode extends AbstractFlowNode implements PipeliteContextAware, FlowE
     public void setPipeliteContext(InternalPipeliteContext pipeliteContext) {
         this.pipeliteContext = pipeliteContext;
         this.exchangeFactory = pipeliteContext.getExchangeFactory();
+    }
+
+    @Override
+    public Map<String, String> describeConfiguration() {
+        final Map<String, String> configuration = new LinkedHashMap<>();
+        int number = 1;
+        for (RouteEntry<?> entry : routingTable) {
+            configuration.put("route." + number++, describe(entry.getCondition()) + " -> " + addressesOf(entry.getDestination()));
+        }
+        routingTable.getDefaultRoutes()
+            .ifPresent(defaults -> configuration.put("default", addressesOf(defaults)));
+        return configuration;
+    }
+
+    private static String describe(Condition condition) {
+        if (condition instanceof ExpressionCondition expression) {
+            return expression.getExpression();
+        }
+        if (condition instanceof PayloadTypeCondition payloadType) {
+            return "payload is " + payloadType.getExpectedPayloadType().getName();
+        }
+        return condition.getClass().getName();
+    }
+
+    private static String addressesOf(RecipientList recipients) {
+        return recipients.stream().map(Addresses::of).collect(Collectors.joining(", "));
     }
 }

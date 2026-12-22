@@ -27,12 +27,15 @@ import org.slf4j.LoggerFactory;
 
 import static io.pipelite.core.flow.ExpressionVariables.HEADERS_VARIABLE_NAME;
 import static io.pipelite.core.flow.ExpressionVariables.PAYLOAD_VARIABLE_NAME;
+import io.pipelite.core.context.internal.DescribesConfiguration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Package-private since #82: construct via {@link ExpressionFilterNodeFactory#create(String,
  * ExpressionParser)}.
  */
-class ExpressionFilterNode implements Processor {
+class ExpressionFilterNode implements Processor, DescribesConfiguration {
 
     private final Logger logger = LoggerFactory.getLogger(getClass());
 
@@ -61,5 +64,12 @@ class ExpressionFilterNode implements Processor {
             }
             contribution.stopExecution();
         }
+    }
+
+    @Override
+    public Map<String, String> describeConfiguration() {
+        final Map<String, String> configuration = new LinkedHashMap<>();
+        configuration.put("expression", expression);
+        return configuration;
     }
 }

@@ -38,6 +38,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
+import io.pipelite.core.context.internal.DescribesConfiguration;
+import java.util.LinkedHashMap;
+import io.pipelite.core.context.internal.Addresses;
 
 /**
  * Makes the exchange that reaches it wait until the flows it awaits have completed, and then lets it go on
@@ -50,7 +53,7 @@ import java.util.function.Supplier;
  * <p>
  * Package-private (#82): construct via {@link BarrierNodeFactory#barrier(BarrierSpec)}.
  */
-class BarrierNode extends AbstractFlowNode implements PipeliteContextAware {
+class BarrierNode extends AbstractFlowNode implements PipeliteContextAware, DescribesConfiguration {
 
     private final Logger sysLogger = LoggerFactory.getLogger(getClass());
 
@@ -156,5 +159,18 @@ class BarrierNode extends AbstractFlowNode implements PipeliteContextAware {
         final Instant now = clock.get();
         return Waiter.waiting(barrierId() + "#" + exchange.getInput().getId(), barrierId(), getFlowName(),
             getProcessorName(), exchangeData, serializer.getEncoding(), pending, now, now.plus(spec.getTimeout()));
+    }
+
+    @Override
+    public Map<String, String> describeConfiguration() {
+        final Map<String, String> configuration = new LinkedHashMap<>();
+        int number = 1;
+        for (BarrierSpec.Await await : spec.getAwaits()) {
+            configuration.put("await." + number, Addresses.of(await.flowURL()));
+            configuration.put("await." + number + ".correlation", await.correlation().toString());
+            number++;
+        }
+        configuration.put("timeout", spec.getTimeout().toString());
+        return configuration;
     }
 }
