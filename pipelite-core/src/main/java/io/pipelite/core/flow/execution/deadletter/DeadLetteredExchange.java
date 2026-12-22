@@ -15,18 +15,17 @@
  */
 package io.pipelite.core.flow.execution.deadletter;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 /**
  * A single entry in the framework's built-in dead letter queue (issue #93) - mirrors {@code
- * SerializedFlowExecutionDump}, but write-only: no claim state, no repository read/poll API yet
- * (a future UI reads these files directly, the same way a retry dump is human-readable
- * {@code Properties} text today).
+ * SerializedFlowExecutionDump}, without any claim state. A {@link BrowsableDeadLetterQueueRepository} gives the
+ * entries back (issue #199).
  */
 public class DeadLetteredExchange {
 
     private final String id;
-    private final LocalDateTime creationTime;
+    private final Instant creationTime;
     private final String flowName;
     private String sourceEndpointResource;
     private String failedProcessor;
@@ -37,10 +36,10 @@ public class DeadLetteredExchange {
     private String encoding;
 
     public static DeadLetteredExchange createNow(String id, String flowName) {
-        return new DeadLetteredExchange(id, flowName, LocalDateTime.now());
+        return new DeadLetteredExchange(id, flowName, Instant.now());
     }
 
-    public DeadLetteredExchange(String id, String flowName, LocalDateTime creationTime) {
+    public DeadLetteredExchange(String id, String flowName, Instant creationTime) {
         this.id = id;
         this.flowName = flowName;
         this.creationTime = creationTime;
@@ -50,7 +49,7 @@ public class DeadLetteredExchange {
         return id;
     }
 
-    public LocalDateTime getCreationTime() {
+    public Instant getCreationTime() {
         return creationTime;
     }
 

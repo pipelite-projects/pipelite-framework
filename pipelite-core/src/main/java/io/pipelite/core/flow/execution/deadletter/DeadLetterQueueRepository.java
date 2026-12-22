@@ -19,8 +19,8 @@ package io.pipelite.core.flow.execution.deadletter;
  * The framework's built-in, ready-to-use dead letter queue (issue #93) - pluggable, like {@code
  * FlowExecutionDumpRepository}/{@code DurableInboxDeadLetterWriter}, via {@code
  * ConfigurablePipeliteContext#setDeadLetterQueueRepository(...)}, with {@link
- * FileDeadLetterQueueRepository} as the only implementation shipped so far. Write-only for this
- * round - no read/inspection API yet, see this package's own scope note.
+ * FileDeadLetterQueueRepository} as the only implementation shipped so far. A repository that can also be read implements
+ * {@link BrowsableDeadLetterQueueRepository}; this is the one method every repository must have.
  */
 public interface DeadLetterQueueRepository {
 
