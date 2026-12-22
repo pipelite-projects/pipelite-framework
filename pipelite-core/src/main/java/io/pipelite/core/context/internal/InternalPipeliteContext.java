@@ -62,6 +62,13 @@ public interface InternalPipeliteContext extends PipeliteContext {
      */
     Collection<FlowDefinition> getFlowDefinitions();
 
+    /**
+     * {@code rawURL} with its {@code ${...}} placeholders resolved, as the context resolves them for an endpoint.
+     *
+     * @throws RuntimeException if the resolver of the context cannot resolve one of them.
+     */
+    String resolveURL(String rawURL);
+
     EndpointFactory getEndpointFactory();
 
     ExchangeFactory getExchangeFactory();

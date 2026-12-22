@@ -21,6 +21,7 @@ import io.pipelite.core.context.internal.InternalPipeliteContext;
 import io.pipelite.dsl.definition.FlowDefinition;
 
 import java.util.Collection;
+import java.util.Optional;
 
 /**
  * What a management tool reads from the context of a running application. It is kept apart from {@link
@@ -56,6 +57,17 @@ public final class PipeliteManagement {
      */
     public Collection<FlowDefinition> getFlowDefinitions() {
         return context.getFlowDefinitions();
+    }
+
+    /**
+     * The shape of the flow named {@code flowName}: its source, its steps, its sink and where it sends exchanges. It
+     * is read from the definition, so it can be asked before or after the context has started.
+     *
+     * @return empty if no flow with that name is registered.
+     */
+    public Optional<FlowTopology> getFlowTopology(String flowName) {
+        return context.getFlowDefinition(flowName)
+            .map(new FlowTopologyReader(context)::read);
     }
 
 }

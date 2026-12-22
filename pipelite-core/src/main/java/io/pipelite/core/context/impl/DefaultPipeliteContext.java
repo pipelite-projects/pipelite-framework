@@ -462,6 +462,11 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
     }
 
     @Override
+    public String resolveURL(String rawURL) {
+        return endpointFactory.resolveURL(rawURL);
+    }
+
+    @Override
     public void addChannelConfigurer(ChannelConfigurer<?> configurer) {
         channelAdapterManager.addChannelConfigurer(configurer);
     }

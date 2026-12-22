@@ -23,12 +23,18 @@ public class ProcessorDefinitionImpl implements ProcessorDefinition {
 
     private final String processorName;
     private final FlowNode flowNode;
+    private final StepType stepType;
 
     private ExceptionHandler exceptionHandler;
 
-    public ProcessorDefinitionImpl(String processorName, FlowNode flowNode) {
+    public ProcessorDefinitionImpl(String processorName, FlowNode flowNode, StepType stepType) {
         this.processorName = processorName;
         this.flowNode = flowNode;
+        this.stepType = stepType;
+    }
+
+    public StepType getStepType() {
+        return stepType;
     }
 
     @Override

@@ -33,3 +33,43 @@ for (FlowDefinition flow : management.getFlowDefinitions()) {
 
 The collection is a read-only copy: it cannot be changed, and a flow registered later does not appear in it. The
 flows the framework builds for itself, such as the one that runs the retries, are not listed.
+
+== The shape of a flow
+
+`getFlowTopology(flowName)` says where a flow reads from, what each of its steps does and where it sends exchanges. It
+is empty for a flow that is not registered.
+
+[source,java]
+----
+FlowTopology topology = management.getFlowTopology("orders").orElseThrow();
+
+for (StepDescription step : topology.steps()) {
+    System.out.println(step.name() + " " + step.kind() + " " + step.destinations());
+}
+----
+
+[cols="1,3"]
+|===
+|`FlowTopology` |
+
+|`source`, `sink` |the addresses the flow reads from and ends in; `sink` is `null` when the flow has none
+|`steps` |the steps, in the order an exchange goes through them
+|`errorDestinations` |the target of the error channel, also when it is used after the retries are over. The built-in
+dead letter queue is not an address
+|===
+
+[cols="1,3"]
+|===
+|`StepDescription` |
+
+|`name`, `kind` |the name of the step, and the construct of the DSL it was written with
+|`destinations` |where a wire tap, a router or a recipient list sends exchanges. A destination written with an
+expression is `dynamic`, and its address is the expression
+|`awaitedFlows` |the addresses of the flows a barrier waits for
+|`continues` |`false` for a router and a recipient list, after which no step follows
+|===
+
+An address is `protocol://resource`: the parameters and the user info of a URL are left out, because they can hold
+credentials. Two flows are linked when a destination of one is the source of the other. The placeholders of sources and
+sinks are resolved; the destinations of steps and of the error channel are reported as written, which is how the
+framework uses them.

@@ -21,6 +21,7 @@ import io.pipelite.core.context.PipeliteContext;
 import io.pipelite.core.definition.internal.EndpointDefinitionImpl;
 import io.pipelite.core.definition.internal.FlowDefinitionImpl;
 import io.pipelite.core.definition.internal.ProcessorDefinitionImpl;
+import io.pipelite.core.definition.internal.StepType;
 import io.pipelite.core.definition.internal.TypedSourceDefinitionImpl;
 import io.pipelite.core.definition.builder.internal.Builder;
 import io.pipelite.core.flow.execution.FlowExecutionDumpRepository;
@@ -93,7 +94,7 @@ public class RetryChannelDefinitionFactory {
     }
 
     private static void addFlowNodeDefinition(Builder<FlowDefinitionImpl> builder, String processorName, FlowNode flowNode){
-        builder.with(t -> t.addProcessorDefinition(new ProcessorDefinitionImpl(processorName, flowNode)));
+        builder.with(t -> t.addProcessorDefinition(new ProcessorDefinitionImpl(processorName, flowNode, StepType.PROCESS)));
     }
 
     /*

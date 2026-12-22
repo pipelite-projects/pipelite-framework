@@ -122,7 +122,7 @@ public class FlowDefinitionBuilder implements FlowOperations {
     @Override
     public ProcessOperations process(String name, Processor processor) {
         final FlowNode processorNode = ProcessorNodeFactory.wrap(processor);
-        final ProcessorDefinition processorDefinition = new ProcessorDefinitionImpl(name, processorNode);
+        final ProcessorDefinition processorDefinition = new ProcessorDefinitionImpl(name, processorNode, StepType.PROCESS);
         builder.with(target -> target.addProcessorDefinition(processorDefinition));
         return this;
     }
@@ -131,7 +131,7 @@ public class FlowDefinitionBuilder implements FlowOperations {
     public ProcessOperations wireTap(String name, String endpointURL) {
         DestinationURLs.requireStatic(endpointURL, "wireTap(...)");
         final FlowNode processorNode = ProcessorNodeFactory.wireTap(endpointURL);
-        final ProcessorDefinition processorDefinition = new ProcessorDefinitionImpl(name, processorNode);
+        final ProcessorDefinition processorDefinition = new ProcessorDefinitionImpl(name, processorNode, StepType.WIRE_TAP);
         builder.with(target -> target.addProcessorDefinition(processorDefinition));
         return this;
     }
@@ -140,7 +140,7 @@ public class FlowDefinitionBuilder implements FlowOperations {
     public ProcessOperations transformPayload(String name, PayloadTransformer payloadTransformer) {
         final Processor processor = PayloadTransformerNodeFactory.create(payloadTransformer);
         final FlowNode processorNode = ProcessorNodeFactory.wrap(processor);
-        final ProcessorDefinition processorDefinition = new ProcessorDefinitionImpl(name, processorNode);
+        final ProcessorDefinition processorDefinition = new ProcessorDefinitionImpl(name, processorNode, StepType.TRANSFORM);
         builder.with(target -> target.addProcessorDefinition(processorDefinition));
         return this;
     }
@@ -149,7 +149,7 @@ public class FlowDefinitionBuilder implements FlowOperations {
     public ProcessOperations filter(String name, String expression) {
         final Processor processor = ExpressionFilterNodeFactory.create(expression, expressionParser);
         final FlowNode processorNode = ProcessorNodeFactory.wrap(processor);
-        final ProcessorDefinition processorDefinition = new ProcessorDefinitionImpl(name, processorNode);
+        final ProcessorDefinition processorDefinition = new ProcessorDefinitionImpl(name, processorNode, StepType.FILTER);
         builder.with(target -> target.addProcessorDefinition(processorDefinition));
         return this;
     }
@@ -158,7 +158,7 @@ public class FlowDefinitionBuilder implements FlowOperations {
     public BuildOperations toRoute(Function<RouteConfigurator, RoutingTable<?>> configurator) {
         final RoutingTable<?> routingTable = configurator.apply(new RouteDefinitionBuilder(conditionEvaluator));
         final FlowNode routerNode = RouteNodeFactory.router(routingTable, textExpressionEvaluator);
-        final ProcessorDefinition routerDefinition = new ProcessorDefinitionImpl("to-route", routerNode);
+        final ProcessorDefinition routerDefinition = new ProcessorDefinitionImpl("to-route", routerNode, StepType.ROUTER);
         builder.with(target -> target.addProcessorDefinition(routerDefinition));
         return this;
     }
@@ -174,7 +174,7 @@ public class FlowDefinitionBuilder implements FlowOperations {
         }
         final RecipientList recipientList = RecipientList.of(recipients);
         final FlowNode recipientListNode = RouteNodeFactory.recipientList(recipientList);
-        final ProcessorDefinition recipientListNodeDefinition = new ProcessorDefinitionImpl("to-recipient-list", recipientListNode);
+        final ProcessorDefinition recipientListNodeDefinition = new ProcessorDefinitionImpl("to-recipient-list", recipientListNode, StepType.RECIPIENT_LIST);
         builder.with(target -> target.addProcessorDefinition(recipientListNodeDefinition));
         return this;
     }
@@ -183,7 +183,7 @@ public class FlowDefinitionBuilder implements FlowOperations {
     public ProcessOperations split(String name) {
         Preconditions.hasText(name, "name must have text");
         final FlowNode splitNode = SplitNodeFactory.splitter();
-        final ProcessorDefinition splitDefinition = new ProcessorDefinitionImpl(name, splitNode);
+        final ProcessorDefinition splitDefinition = new ProcessorDefinitionImpl(name, splitNode, StepType.SPLIT);
         builder.with(target -> target.addProcessorDefinition(splitDefinition));
         openSplits.addLast(splitNode);
         return this;
@@ -199,7 +199,7 @@ public class FlowDefinitionBuilder implements FlowOperations {
         }
         final FlowNode aggregateNode = AggregateNodeFactory.aggregate(AggregateSpecBuilder.closingASplit());
         SplitNodeFactory.closedBy(openSplits.removeLast(), AggregateNodeFactory.closureOf(aggregateNode));
-        final ProcessorDefinition aggregateDefinition = new ProcessorDefinitionImpl(name, aggregateNode);
+        final ProcessorDefinition aggregateDefinition = new ProcessorDefinitionImpl(name, aggregateNode, StepType.AGGREGATE);
         builder.with(target -> target.addProcessorDefinition(aggregateDefinition));
         return this;
     }
@@ -211,7 +211,7 @@ public class FlowDefinitionBuilder implements FlowOperations {
         final AggregateSpecBuilder specBuilder = new AggregateSpecBuilder();
         configurator.configure(specBuilder);
         final FlowNode aggregateNode = AggregateNodeFactory.aggregate(specBuilder.build());
-        final ProcessorDefinition aggregateDefinition = new ProcessorDefinitionImpl(name, aggregateNode);
+        final ProcessorDefinition aggregateDefinition = new ProcessorDefinitionImpl(name, aggregateNode, StepType.AGGREGATE);
         builder.with(target -> target.addProcessorDefinition(aggregateDefinition));
         return this;
     }
@@ -222,7 +222,7 @@ public class FlowDefinitionBuilder implements FlowOperations {
         final BarrierSpecBuilder specBuilder = new BarrierSpecBuilder();
         configurator.configure(specBuilder);
         final FlowNode barrierNode = BarrierNodeFactory.barrier(specBuilder.build());
-        final ProcessorDefinition barrierDefinition = new ProcessorDefinitionImpl(name, barrierNode);
+        final ProcessorDefinition barrierDefinition = new ProcessorDefinitionImpl(name, barrierNode, StepType.BARRIER);
         builder.with(target -> target.addProcessorDefinition(barrierDefinition));
         return this;
     }
