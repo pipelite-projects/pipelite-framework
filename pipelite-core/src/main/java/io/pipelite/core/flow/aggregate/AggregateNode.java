@@ -43,6 +43,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import io.pipelite.core.context.internal.DescribesConfiguration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
  * Holds the exchanges that reach it, in groups, until a group is complete, then lets one exchange go on (issue #163).
@@ -58,7 +61,7 @@ import java.util.function.Supplier;
  * <p>
  * Package-private (#82): construct via {@link AggregateNodeFactory#aggregate(AggregateSpec)}.
  */
-class AggregateNode extends AbstractFlowNode implements PipeliteContextAware, SplitClosure {
+class AggregateNode extends AbstractFlowNode implements PipeliteContextAware, SplitClosure, DescribesConfiguration {
 
     /** Runs a release on the workers of the flow of the aggregate; implemented by the maintenance. */
     interface Dispatcher {
@@ -439,5 +442,20 @@ class AggregateNode extends AbstractFlowNode implements PipeliteContextAware, Sp
         deadLetterQueue.save(entryFactory.create(failure, exchange));
         sysLogger.warn("{}: the exchange went to the dead letter queue", failure.getMessage());
         return true;
+    }
+
+    @Override
+    public Map<String, String> describeConfiguration() {
+        final Map<String, String> configuration = new LinkedHashMap<>();
+        spec.getCorrelation().ifPresent(correlation -> configuration.put("correlation", correlation.toString()));
+        spec.getExpectedCount().ifPresent(count -> configuration.put("expect", String.valueOf(count)));
+        spec.getExpectedHeader().ifPresent(header -> configuration.put("expectFromHeader", header));
+        configuration.put("release", spec.getRelease().getKind().name());
+        // the field, not the spec: an aggregate that says no timeout takes the default of the context
+        if (timeout != null) {
+            configuration.put("timeout", timeout.toString());
+        }
+        configuration.put("onTimeout", spec.getOnTimeout().name());
+        return configuration;
     }
 }

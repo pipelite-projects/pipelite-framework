@@ -97,7 +97,7 @@ public class DefaultKafkaProducer implements Producer {
         kafkaProducer.close();
     }
 
-    private static Map<String,Object> createKafkaProperties(KafkaChannelConfiguration configuration){
+    static Map<String,Object> createKafkaProperties(KafkaChannelConfiguration configuration){
         final Map<String,Object> kafkaProperties = configuration.getProducerConfig();
         kafkaProperties.putIfAbsent(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, configuration.getBootstrapServers());
         return kafkaProperties;

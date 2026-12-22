@@ -15,15 +15,27 @@
  */
 package io.pipelite.core.flow.process;
 
+import io.pipelite.core.context.internal.DescribesConfiguration;
 import io.pipelite.dsl.process.Processor;
+
+import java.util.Map;
 
 /**
  * Package-private since #82: construct via {@link ProcessorNodeFactory#wrap(Processor)}.
  */
-class DefaultProcessorNode extends AbstractProcessorNode {
+class DefaultProcessorNode extends AbstractProcessorNode implements DescribesConfiguration {
+
+    private final Processor processor;
 
     DefaultProcessorNode(Processor delegate) {
         super(delegate);
+        this.processor = delegate;
+    }
+
+    /** The settings of the step are the ones of what it runs: a filter has its expression. */
+    @Override
+    public Map<String, String> describeConfiguration() {
+        return processor instanceof DescribesConfiguration describing ? describing.describeConfiguration() : Map.of();
     }
 
 }

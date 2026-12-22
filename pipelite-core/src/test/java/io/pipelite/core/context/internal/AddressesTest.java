@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.pipelite.management;
+package io.pipelite.core.context.internal;
 
 import org.junit.Assert;
 import org.junit.Test;

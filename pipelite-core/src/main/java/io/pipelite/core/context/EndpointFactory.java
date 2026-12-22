@@ -39,4 +39,11 @@ public interface EndpointFactory {
         return io.pipelite.dsl.headers.HeaderPropagation.none();
     }
 
+    /**
+     * {@link #headerPropagationOf}, empty for an endpoint that has no headers to propagate.
+     */
+    default java.util.Optional<io.pipelite.dsl.headers.HeaderPropagation> supportedHeaderPropagationOf(Endpoint endpoint) {
+        return java.util.Optional.empty();
+    }
+
 }

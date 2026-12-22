@@ -32,11 +32,15 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Collection;
 import java.util.stream.Collectors;
+import io.pipelite.core.context.internal.DescribesConfiguration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import io.pipelite.core.context.internal.Addresses;
 
 /**
  * Package-private since #82: construct via {@link RouteNodeFactory#recipientList(RecipientList)}.
  */
-class RecipientListRouterNode extends AbstractFlowNode implements PipeliteContextAware, FlowExitNode, DeclaresDestinations {
+class RecipientListRouterNode extends AbstractFlowNode implements PipeliteContextAware, FlowExitNode, DeclaresDestinations, DescribesConfiguration {
 
     private final Logger sysLogger = LoggerFactory.getLogger(getClass());
 
@@ -99,5 +103,12 @@ class RecipientListRouterNode extends AbstractFlowNode implements PipeliteContex
         Preconditions.notNull(pipeliteContext, "pipeliteContext is required and cannot be null");
         this.pipeliteContext = pipeliteContext;
         this.exchangeFactory = pipeliteContext.getExchangeFactory();
+    }
+
+    @Override
+    public Map<String, String> describeConfiguration() {
+        final Map<String, String> configuration = new LinkedHashMap<>();
+        configuration.put("destinations", recipientList.stream().map(Addresses::of).collect(Collectors.joining(", ")));
+        return configuration;
     }
 }

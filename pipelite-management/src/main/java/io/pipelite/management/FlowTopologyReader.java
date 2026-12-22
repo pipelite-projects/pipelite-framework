@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
+import io.pipelite.core.context.internal.Addresses;
 
 /**
  * Reads the shape of a flow from its definition. The sources, the sinks and the awaited flows have their placeholders

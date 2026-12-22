@@ -92,6 +92,26 @@ public class MyCustomEndpoint implements Endpoint {
 
 `getProperties()` returns the query-string parameters of the URL (`my-adapter://orders?batchSize=10`).
 
+=== Describing the settings
+
+An endpoint can say what it is configured to do, for tools that show a running application (see
+xref:core:management.adoc[Management]). Both methods are optional and give an empty list by default.
+
+[source,java]
+----
+@Override
+public List<EndpointOption> describeSinkOptions() {
+    return List.of(
+        EndpointOption.of("batchSize", getProperties().getAsIntegerOrDefault("batchSize", 10)),
+        EndpointOption.secret("password"));     // it is set; its value is not handed over
+}
+----
+
+`describeSourceOptions()` is its counterpart for a source. List the settings in effect, defaults included, one by one:
+a URL or the configuration of a client can hold credentials under any name, so neither is to be copied as a whole. What
+the framework owns (durable inbox, idempotency key, header propagation, concurrency, the schedule of a polling source)
+it describes itself.
+
 == Implementing a Source
 
 A source only receives. It is handed a `SourceContext` when it starts, and hands every incoming

@@ -56,6 +56,8 @@ import java.util.concurrent.TimeUnit;
  */
 final class KafkaSource implements EventSource {
 
+    static final long DEFAULT_PERIOD = 100L;
+
     private static final long SHUTDOWN_TIMEOUT_MILLIS = 10_000L;
 
     private final Logger sysLogger = LoggerFactory.getLogger(getClass());
@@ -204,12 +206,12 @@ final class KafkaSource implements EventSource {
     }
 
     private static Duration pollDurationOf(EndpointProperties endpointProperties) {
-        final Long period = endpointProperties.getAsLongOrDefault(PollingProperties.PERIOD, 100L);
+        final Long period = endpointProperties.getAsLongOrDefault(PollingProperties.PERIOD, DEFAULT_PERIOD);
         final String timeUnitAsText = endpointProperties.getOrDefault(PollingProperties.TIME_UNIT, TimeUnit.MILLISECONDS.name());
         return Duration.of(period, TimeUnit.valueOf(timeUnitAsText).toChronoUnit());
     }
 
-    private static Map<String, Object> createKafkaProperties(KafkaChannelConfiguration configuration, EndpointURL endpointURL) {
+    static Map<String, Object> createKafkaProperties(KafkaChannelConfiguration configuration, EndpointURL endpointURL) {
         final EndpointProperties endpointProperties = endpointURL.getProperties();
         final Map<String, Object> kafkaProperties = configuration.getConsumerConfig();
         kafkaProperties.putIfAbsent(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, configuration.getBootstrapServers());

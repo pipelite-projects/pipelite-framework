@@ -45,7 +45,6 @@ public class ScheduledPollingConsumerService extends AbstractService implements 
      * — draining until null is only safe for a {@link PollingConsumer} with that contract (e.g.
      * {@code RetryPollingConsumer}, backed by a repository that legitimately empties out).
      */
-    private static final int DEFAULT_BATCH_SIZE = 1;
 
     /**
      * Generous but finite, same philosophy as {@code FlowExecutionDumpInMemoryRepository
@@ -79,13 +78,11 @@ public class ScheduledPollingConsumerService extends AbstractService implements 
         final Endpoint endpoint = pollingConsumer.getEndpoint();
         final EndpointProperties endpointProperties = endpoint.getProperties();
 
-        final Long period = endpointProperties.getAsLongOrDefault(PollingProperties.PERIOD, 1000L);
-        final Long initialDelay = endpointProperties.getAsLongOrDefault(PollingProperties.INITIAL_DELAY, 0L);
-
-        final String timeUnitAsText = endpointProperties.getOrDefault(PollingProperties.TIME_UNIT, TimeUnit.MILLISECONDS.name());
-        final TimeUnit timeUnit = TimeUnit.valueOf(timeUnitAsText);
-
-        final int batchSize = endpointProperties.getAsIntegerOrDefault(PollingProperties.BATCH_SIZE, DEFAULT_BATCH_SIZE);
+        final PollingSettings settings = PollingSettings.of(endpointProperties);
+        final long period = settings.period();
+        final long initialDelay = settings.initialDelay();
+        final TimeUnit timeUnit = settings.timeUnit();
+        final int batchSize = settings.batchSize();
         if (batchSize < 1 || batchSize > MAX_BATCH_SIZE) {
             throw new IllegalArgumentException(String.format(
                 "%s must be between 1 and %d, got %d", PollingProperties.BATCH_SIZE, MAX_BATCH_SIZE, batchSize));

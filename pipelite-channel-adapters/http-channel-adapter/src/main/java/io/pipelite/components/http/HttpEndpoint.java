@@ -19,6 +19,9 @@ import io.pipelite.common.support.Preconditions;
 import io.pipelite.spi.endpoint.Endpoint;
 import io.pipelite.spi.endpoint.EndpointURL;
 import io.pipelite.spi.source.Source;
+import io.pipelite.spi.endpoint.EndpointOption;
+import java.util.List;
+import io.pipelite.components.http.config.HttpChannelConfiguration;
 
 public class HttpEndpoint implements Endpoint {
 
@@ -46,4 +49,14 @@ public class HttpEndpoint implements Endpoint {
 
     }
 
+    @Override
+    public List<EndpointOption> describeSourceOptions() {
+        final HttpChannelConfiguration configuration = channel.configuration();
+        final String allowedMethod = getProperties().get(HttpConstants.METHOD_PROPERTY_NAME);
+        return List.of(
+            EndpointOption.of(HttpConstants.METHOD_PROPERTY_NAME, allowedMethod == null ? "any" : allowedMethod),
+            EndpointOption.of("host", configuration.getHost()),
+            EndpointOption.of("port", configuration.getPort()),
+            EndpointOption.of("maxEntitySize", configuration.getMaxEntitySize()));
+    }
 }

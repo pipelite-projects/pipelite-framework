@@ -15,6 +15,8 @@
  */
 package io.pipelite.core.flow.execution.inbox;
 
+import io.pipelite.spi.endpoint.EndpointProperties;
+
 /**
  * {@code EndpointURL} query-string parameter name for the per-source durable-inbox opt-out (issue
  * #70) — mirrors {@code SourceConcurrencyProperties}' own role for {@code concurrency}/{@code
@@ -26,6 +28,11 @@ public final class DurableInboxProperties {
     public static final String DURABLE_INBOX = "durableInbox";
 
     private DurableInboxProperties() {
+    }
+
+    /** Whether the source with these properties keeps what it takes in a durable inbox: yes unless it says not. */
+    public static boolean isEnabled(EndpointProperties properties) {
+        return properties.getAsBooleanOrDefault(DURABLE_INBOX, true);
     }
 
 }

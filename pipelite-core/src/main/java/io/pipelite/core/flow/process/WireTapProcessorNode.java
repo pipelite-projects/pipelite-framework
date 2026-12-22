@@ -32,11 +32,15 @@ import java.util.Collection;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import io.pipelite.core.context.internal.DescribesConfiguration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import io.pipelite.core.context.internal.Addresses;
 
 /**
  * Package-private since #82: construct via {@link ProcessorNodeFactory#wireTap(String)}.
  */
-class WireTapProcessorNode extends AbstractProcessorNode implements PipeliteContextAware, DeclaresDestinations {
+class WireTapProcessorNode extends AbstractProcessorNode implements PipeliteContextAware, DeclaresDestinations, DescribesConfiguration {
 
     private static final class NoOpProcessor implements Processor {
         @Override
@@ -89,5 +93,12 @@ class WireTapProcessorNode extends AbstractProcessorNode implements PipeliteCont
         Preconditions.notNull(pipeliteContext, "pipeliteContext is required and cannot be null");
         this.pipeliteContext = pipeliteContext;
         this.exchangeFactory = pipeliteContext.getExchangeFactory();
+    }
+
+    @Override
+    public Map<String, String> describeConfiguration() {
+        final Map<String, String> configuration = new LinkedHashMap<>();
+        configuration.put("destination", Addresses.of(endpointURL));
+        return configuration;
     }
 }

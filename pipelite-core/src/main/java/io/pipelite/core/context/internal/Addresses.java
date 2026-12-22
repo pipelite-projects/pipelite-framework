@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.pipelite.management;
+package io.pipelite.core.context.internal;
 
 import io.pipelite.core.flow.ExpressionVariables;
 
@@ -21,7 +21,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Reduces a URL to what says which resource it is, leaving out what can hold credentials. */
-final class Addresses {
+public final class Addresses {
 
     private static final Pattern SCHEME = Pattern.compile("^[a-zA-Z][a-zA-Z0-9+.-]*://");
 
@@ -32,7 +32,7 @@ final class Addresses {
      * {@code url} without its query and its user info. What is inside an expression is left as it is: a {@code ?}
      * there is not the start of a query.
      */
-    static String of(String url) {
+    public static String of(String url) {
         final Matcher scheme = SCHEME.matcher(url);
         final int start = scheme.find() ? scheme.end() : 0;
         int hostStart = start;
