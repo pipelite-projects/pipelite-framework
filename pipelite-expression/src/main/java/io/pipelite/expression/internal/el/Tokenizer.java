@@ -201,8 +201,17 @@ public class Tokenizer implements Iterator<Token> {
                         tokenType = TokenType.OPERATOR;
                     }
                     else if (Constants.BEAN_PATH_EXPRESSION_CHARS.indexOf(ch) >= 0 && !Braket.isClosedBraket(ch)) {
+                        // a closing braket that the path does not open ends it: it closes a group or a function call
+                        int openBrakets = 0;
                         while ((Character.isLetter(ch) || Character.isDigit(ch) || CharacterUtils.isLiteralSpecialChar(ch)
-                                || Constants.BEAN_PATH_EXPRESSION_CHARS.indexOf(ch) >= 0) && pos < input.length()) {
+                                || Constants.BEAN_PATH_EXPRESSION_CHARS.indexOf(ch) >= 0) && pos < input.length()
+                                && !(Braket.isClosedBraket(ch) && openBrakets == 0)) {
+                            if (Braket.isOpenBraket(ch)) {
+                                openBrakets++;
+                            }
+                            else if (Braket.isClosedBraket(ch)) {
+                                openBrakets--;
+                            }
                             token.append(input.charAt(pos++));
                             ch = pos == input.length() ? 0 : input.charAt(pos);
                         }
