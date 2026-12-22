@@ -110,6 +110,9 @@ xref:core:management.adoc[Management].
 flow, and the id of the exchange it was made from, kept across flows, splits, aggregates, retries and restarts.
 `pipelite-management` gives them on a dead letter. The `pipelite.exchangeId` of the logs is this exchange id. See
 xref:core:management.adoc#_following_an_execution[Management].
+* *Execution events.* Through `pipelite-management` the start and the end of each run of a flow on an exchange can be
+recorded, with its outcome, duration and last step, read after a given one or heard by a listener. Nothing is recorded
+until it is asked for. See xref:core:management.adoc#_execution_events[Management].
 * *Reading the dead letter queue.* Through `pipelite-management` the entries of the dead letter queue can be listed,
 read with their headers and payload, and removed. A repository of the application offers this by implementing
 `BrowsableDeadLetterQueueRepository`. See xref:core:management.adoc#_the_dead_letter_queue[Management].

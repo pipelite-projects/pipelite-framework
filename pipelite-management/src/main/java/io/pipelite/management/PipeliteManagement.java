@@ -115,4 +115,15 @@ public final class PipeliteManagement {
     public boolean removeDeadLetter(String id) {
         return new DeadLetterQueueReader(context).remove(id);
     }
+
+    /**
+     * Records what the flows do from now on: when a run of a flow on an exchange starts and ends, and how. Until it is
+     * called nothing is recorded and it costs nothing. Asking again with the same options gives the same journal.
+     *
+     * @throws IllegalStateException if the executions are already recorded with other options
+     */
+    public ExecutionJournal recordExecutions(RecordingOptions options) {
+        Preconditions.notNull(options, "options is required and cannot be null");
+        return ExecutionJournal.of(context.getExecutionProbe(), options);
+    }
 }

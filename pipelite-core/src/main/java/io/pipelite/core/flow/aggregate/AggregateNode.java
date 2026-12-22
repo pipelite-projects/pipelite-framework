@@ -47,6 +47,9 @@ import io.pipelite.core.context.internal.DescribesConfiguration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import io.pipelite.core.exchange.internal.Lineage;
+import io.pipelite.core.execution.internal.ExecutionProbe;
+import io.pipelite.core.execution.internal.ExecutionRun;
+import io.pipelite.core.execution.internal.RunOutcome;
 
 /**
  * Holds the exchanges that reach it, in groups, until a group is complete, then lets one exchange go on (issue #163).
@@ -139,21 +142,29 @@ class AggregateNode extends AbstractFlowNode implements PipeliteContextAware, Sp
 
         switch (arrival.kind()) {
             case WAITING -> {
+                ExecutionRun.outcome(RunOutcome.AGGREGATED);
                 sysLogger.debug("Aggregate '{}' key '{}': '{}' arrived, waiting for the rest of the group",
                     aggregateId(), arrival.key(), arrival.contributor());
                 postProcessExchange(exchange);
             }
             case IGNORED -> {
+                ExecutionRun.outcome(RunOutcome.AGGREGATED);
                 sysLogger.debug("Aggregate '{}' key '{}': '{}' ignored, it had already arrived",
                     aggregateId(), arrival.key(), arrival.contributor());
                 postProcessExchange(exchange);
             }
             case LATE -> {
                 final AggregateLateException late = new AggregateLateException(aggregateId(), arrival.key(), arrival.contributor());
-                deadLetter(exchange, late);
+                ExecutionRun.failed(late, getProcessorName());
+                if (deadLetter(exchange, late)) {
+                    ExecutionRun.outcome(RunOutcome.DEAD_LETTERED);
+                }
                 postProcessExchange(exchange);
             }
-            case COMPLETED -> release(exchange, arrival);
+            case COMPLETED -> {
+                ExecutionRun.outcome(RunOutcome.AGGREGATED);
+                release(exchange, arrival);
+            }
         }
     }
 
@@ -250,7 +261,7 @@ class AggregateNode extends AbstractFlowNode implements PipeliteContextAware, Sp
         }
 
         if (next != null) {
-            next.process(exchangeFactory.nextExchange(released));
+            goOnWith(released);
         }
         markDone(arrival.key());
     }
@@ -382,7 +393,15 @@ class AggregateNode extends AbstractFlowNode implements PipeliteContextAware, Sp
             ? splitExchange.getIdempotencyKey() : splitExchange.getInput().getId(), List.of(), 0, null, false,
             new HeadersImpl((HeadersImpl) splitExchange.getHeaders()));
         postProcessExchange(released);
-        next.process(exchangeFactory.nextExchange(released));
+        goOnWith(released);
+    }
+
+    /** What the group releases is another exchange: it has a run of its own (issue #194). */
+    private void goOnWith(ExchangeImpl released) {
+        ExecutionRun.child(released, () -> {
+            stepReached();
+            next.process(exchangeFactory.nextExchange(released));
+        });
     }
 
     // ---- the timeout ----
@@ -412,6 +431,7 @@ class AggregateNode extends AbstractFlowNode implements PipeliteContextAware, Sp
         }
         final ExchangeImpl released = buildReleased(null, closed.key(), closed.contributions(), closed.expected(), closed.createdAt(), true, null);
         dispatcher.dispatch(getFlowName(), released, resumed -> {
+            stepReached();
             postProcessExchange(resumed);
             if (next != null) {
                 next.process(exchangeFactory.nextExchange(resumed));
@@ -430,6 +450,11 @@ class AggregateNode extends AbstractFlowNode implements PipeliteContextAware, Sp
             if (!deadLetter(exchange, timeoutException)) {
                 // Nowhere to put them: the group stays closed by the timeout, and the next run tries again.
                 return;
+            }
+            final ExecutionProbe probe = pipeliteContext.getExecutionProbe();
+            if (probe != null) {
+                probe.ended(getFlowName(), exchange, 1, RunOutcome.DEAD_LETTERED, getProcessorName(),
+                    timeoutException.getClass().getName(), timeoutException.getMessage());
             }
         }
         sysLogger.warn("{}: the group went to the dead letter queue", timeoutException.getMessage());

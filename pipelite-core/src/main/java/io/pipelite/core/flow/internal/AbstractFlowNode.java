@@ -28,6 +28,7 @@ import io.pipelite.core.flow.internal.FlowExecutionContext;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import io.pipelite.core.execution.internal.ExecutionRun;
 
 public abstract class AbstractFlowNode implements FlowNode {
 
@@ -64,6 +65,7 @@ public abstract class AbstractFlowNode implements FlowNode {
         Preconditions.notNull(flowName, "flowName is required and cannot be null");
         Preconditions.notNull(processorName, "processorName is required and cannot be null");
 
+        stepReached();
         final FlowExecutionContext ctx = new FlowExecutionContext(flowName, sourceEndpointResource, processorName);
         exchangePreProcessors
             .stream()
@@ -161,6 +163,11 @@ public abstract class AbstractFlowNode implements FlowNode {
      *
      * @throws RuntimeException {@code exception} itself, when there is no exception handler
      */
+    /** For the report of the run (issue #194); a step that does not go through {@link #preProcessExchange} calls it. */
+    protected final void stepReached() {
+        ExecutionRun.stepReached(processorName);
+    }
+
     protected final void handleFailure(RuntimeException exception, ExchangeImpl exchange) {
         if (exceptionHandler == null) {
             throw exception;
@@ -169,6 +176,7 @@ public abstract class AbstractFlowNode implements FlowNode {
         // The failure is handed to the error handling: for what awaits this execution it is a failure, unless the
         // handler says it will be retried.
         ExecutionTracker.markFailed(exchange);
+        ExecutionRun.failed(exception, getProcessorName());
         exceptionHandler.handleException(exception, exchange);
     }
 }

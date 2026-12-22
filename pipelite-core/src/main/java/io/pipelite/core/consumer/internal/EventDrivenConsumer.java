@@ -36,6 +36,7 @@ import io.pipelite.spi.endpoint.Endpoint;
 import io.pipelite.core.exchange.internal.ExchangeFactory;
 import io.pipelite.core.exchange.internal.Lineage;
 import java.util.UUID;
+import io.pipelite.core.execution.internal.ExecutionProbe;
 
 public class EventDrivenConsumer extends DefaultConsumer implements DurableInboxAware, IdempotencyKeyAware {
 
@@ -75,6 +76,7 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
     /** How the source says the idempotency key is read from a request (issue #40); {@code null}: it is generated. */
     private volatile Correlation idempotencyKey;
     private volatile ExchangeFactory exchangeFactory;
+    private volatile ExecutionProbe executionProbe;
 
     /** Keeps the exchanges with the same key in sequence (issue #156); {@code null} when the source does not order. */
     private volatile OrderedAdmission ordering;
@@ -120,6 +122,10 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
 
     void setExchangeFactory(ExchangeFactory exchangeFactory) {
         this.exchangeFactory = exchangeFactory;
+    }
+
+    void setExecutionProbe(ExecutionProbe executionProbe) {
+        this.executionProbe = executionProbe;
     }
 
     private String newExchangeId() {
@@ -398,7 +404,12 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
         final String owner = exchange.getInput().getId();
         boolean ended = false;
         try {
-            super.process(exchange);
+            final ExecutionProbe probe = executionProbe;
+            if (probe == null) {
+                super.process(exchange);
+            } else {
+                probe.run(getFlowName(), exchange, 1, () -> super.process(exchange));
+            }
             // The execution returned: it went through, was filtered, or its failure was handed to the error
             // handling. An exception that escapes is not an end: the entry stays pending and is delivered again.
             if (onEnd != null) {

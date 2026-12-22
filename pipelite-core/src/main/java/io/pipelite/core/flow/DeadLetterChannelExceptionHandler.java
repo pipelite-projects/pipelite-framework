@@ -31,6 +31,8 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Collection;
 import java.util.List;
+import io.pipelite.core.execution.internal.ExecutionRun;
+import io.pipelite.core.execution.internal.RunOutcome;
 
 /**
  * Used when a flow declares {@code .withErrorChannel(err -> err.toChannel(target))} without also
@@ -80,6 +82,7 @@ public class DeadLetterChannelExceptionHandler implements ExceptionHandler, Pipe
         // Endpoint -> Producer resolution reaches an internal flow (queue://) and an external
         // system alike, and RetryStrategyFilter delivers a retried exchange exactly the same way.
         pipeliteContext.supplyExchange(deadLetterTarget, exchangeImpl);
+        ExecutionRun.outcome(RunOutcome.DEAD_LETTERED);
 
     }
 

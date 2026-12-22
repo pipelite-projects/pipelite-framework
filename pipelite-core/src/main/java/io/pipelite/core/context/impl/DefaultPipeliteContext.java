@@ -94,6 +94,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import io.pipelite.core.execution.internal.ExecutionProbe;
 
 public class DefaultPipeliteContext implements ConfigurablePipeliteContext, InternalPipeliteContext {
 
@@ -179,6 +180,7 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
     private Duration aggregateDefaultTimeout = DEFAULT_AGGREGATE_TIMEOUT;
     private boolean aggregateMaintenanceRegistered = false;
     private final BarrierCoordinator barrierCoordinator;
+    private final ExecutionProbe executionProbe = new ExecutionProbe();
     private Duration barrierScanPeriod = DEFAULT_BARRIER_SCAN_PERIOD;
     private boolean barrierMaintenanceRegistered = false;
 
@@ -422,6 +424,11 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
     @Override
     public BarrierRepository getBarrierRepository() {
         return barrierRepository;
+    }
+
+    @Override
+    public ExecutionProbe getExecutionProbe() {
+        return executionProbe;
     }
 
     @Override

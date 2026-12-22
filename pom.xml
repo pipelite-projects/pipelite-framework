@@ -227,6 +227,13 @@
     </build>
 
     <profiles>
+        <!-- JMH benchmarks: not part of the normal build and never released. -->
+        <profile>
+            <id>benchmarks</id>
+            <modules>
+                <module>pipelite-benchmarks</module>
+            </modules>
+        </profile>
         <profile>
             <id>deploy</id>
             <build>
