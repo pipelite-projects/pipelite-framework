@@ -203,16 +203,23 @@ public class Tokenizer implements Iterator<Token> {
                     else if (Constants.BEAN_PATH_EXPRESSION_CHARS.indexOf(ch) >= 0 && !Braket.isClosedBraket(ch)) {
                         // a closing braket that the path does not open ends it: it closes a group or a function call
                         int openBrakets = 0;
-                        while ((Character.isLetter(ch) || Character.isDigit(ch) || CharacterUtils.isLiteralSpecialChar(ch)
-                                || Constants.BEAN_PATH_EXPRESSION_CHARS.indexOf(ch) >= 0) && pos < input.length()
-                                && !(Braket.isClosedBraket(ch) && openBrakets == 0)) {
-                            if (Braket.isOpenBraket(ch)) {
-                                openBrakets++;
+                        while (pos < input.length()) {
+                            if (CharacterUtils.isStringDelimiter(ch)
+                                    && token.charAt(token.length() - 1) == Braket.OPEN_SQUARE.getSymbol()) {
+                                appendQuotedMapKey(token);
                             }
-                            else if (Braket.isClosedBraket(ch)) {
-                                openBrakets--;
+                            else if (isBeanPathChar(ch) && !(Braket.isClosedBraket(ch) && openBrakets == 0)) {
+                                if (Braket.isOpenBraket(ch)) {
+                                    openBrakets++;
+                                }
+                                else if (Braket.isClosedBraket(ch)) {
+                                    openBrakets--;
+                                }
+                                token.append(input.charAt(pos++));
                             }
-                            token.append(input.charAt(pos++));
+                            else {
+                                break;
+                            }
                             ch = pos == input.length() ? 0 : input.charAt(pos);
                         }
                         tokenType = TokenType.BEAN_PATH_EXPRESSION;
@@ -262,6 +269,24 @@ public class Tokenizer implements Iterator<Token> {
             }
         }
         return previousToken = token;
+    }
+
+    private boolean isBeanPathChar(char ch) {
+        return Character.isLetter(ch) || Character.isDigit(ch) || CharacterUtils.isLiteralSpecialChar(ch)
+                || Constants.BEAN_PATH_EXPRESSION_CHARS.indexOf(ch) >= 0;
+    }
+
+    /**
+     * Appends the quoted map key that starts at the current position, up to the same quote that closes it: spaces, dots
+     * and brakets in it are part of the key.
+     */
+    private void appendQuotedMapKey(Token token) {
+        int closingPos = input.indexOf(input.charAt(pos), pos + 1);
+        if (closingPos < 0) {
+            throw new ExpressionException("String literal not closed, it starts at character position " + (pos + 1));
+        }
+        token.append(input.substring(pos, closingPos + 1));
+        pos = closingPos + 1;
     }
 
     /**

@@ -84,7 +84,7 @@ public class BeanExpressionTokenizer implements Iterator<BeanExpressionToken> {
                         if (mayBeStringDelimiter) {
                             char openingStringDelimiter = pullNext();
                             tokenType = TokenType.MAP_ACCESS;
-                            while (!isBeanAccessExpressionChar(peekNext()) && Constants.NULL_CHAR != peekNext()) {
+                            while (openingStringDelimiter != peekNext() && Constants.NULL_CHAR != peekNext()) {
                                 value += pullNext();
                             }
                             char closingStringDelimiter = pullNext();
