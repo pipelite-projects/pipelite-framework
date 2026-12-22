@@ -77,6 +77,16 @@ variables are bound automatically before every evaluation:
 |Reads a property off `bean` by name - the only way to reach into the fields of `Payload`, since there is no `.property` dot-access syntax. Aliased as `bp`, `property`, `prop`, `jsonPath`.
 |===
 
+=== Boolean values
+
+`&&`, `\|\|`, `NOT(x)` and the condition of `IF(cond, a, b)` read their operands in the same way:
+
+* a number is true when it is not zero;
+* a text is read as a boolean: `true`, `on`, `yes`, `1` or `false`, `off`, `0`, in any case;
+* `null`, a blank text and any other value are an error.
+
+=== Literals
+
 String literals use single quotes (`'ORDER'`), not double.
 
 `null` is a literal too, in any case: `Payload != null`, `Headers['type'] == null`. An exchange without payload has a `null` `Payload`, and a header the exchange does not have is `null`.

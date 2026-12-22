@@ -17,6 +17,7 @@ package io.pipelite.expression.internal.el.ast;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import io.pipelite.expression.internal.ExpressionException;
 import io.pipelite.common.support.Preconditions;
@@ -38,23 +39,20 @@ public abstract class AbstractFunction extends AbstractLazyFunction {
     }
 
     public Object eval(List<Object> parameters) {
+        return doEvaluation(parameters.stream().map(this::toExpectedInputType).collect(Collectors.toList()));
+    }
+
+    private Object toExpectedInputType(Object object) {
         Class<?> expectedInputType = getExpectedInputType();
-        for (Object object : parameters) {
-            if (object == null) {
-                continue;
-            }
-            if (!expectedInputType.isAssignableFrom(object.getClass())) {
-                Preconditions.notNull(conversionService, "ConversionService is required");
-                if (conversionService.canConvert(object.getClass(), expectedInputType)) {
-                    object = conversionService.convert(object, expectedInputType);
-                }
-                else {
-                    throw new ExpressionException(new CannotConvertValueException(
-                            String.format("Cannot convert from %s to %s", object.getClass(), expectedInputType)));
-                }
-            }
+        if (object == null || expectedInputType.isAssignableFrom(object.getClass())) {
+            return object;
         }
-        return doEvaluation(parameters);
+        Preconditions.notNull(conversionService, "ConversionService is required");
+        if (conversionService.canConvert(object.getClass(), expectedInputType)) {
+            return conversionService.convert(object, expectedInputType);
+        }
+        throw new ExpressionException(new CannotConvertValueException(
+                String.format("Cannot convert from %s to %s", object.getClass(), expectedInputType)));
     }
 
     /**
