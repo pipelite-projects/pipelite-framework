@@ -215,6 +215,7 @@ public class EventDrivenConsumerService extends AbstractService implements Consu
 
     @Override
     public void setExchangeFactory(ExchangeFactory exchangeFactory) {
+        eventDrivenConsumer.setExchangeFactory(exchangeFactory);
         this.exchangeFactory = exchangeFactory;
     }
 

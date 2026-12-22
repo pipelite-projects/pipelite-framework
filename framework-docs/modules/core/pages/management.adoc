@@ -113,6 +113,40 @@ hand it over. The settings of an adapter are the ones it lists, never the parame
 client as a whole. Addresses are written as in the shape of a flow. Expressions of filters, routes and correlations are
 shown as written.
 
+== Following an execution
+
+Every exchange carries what links it to the others that are part of the same piece of work. It is kept in the inbox, in
+the retries and in the dead letter queue, so it survives a restart. It is there whether or not `pipelite-management`
+is used, and an application does not have to do anything for it.
+
+`executionId`:: the execution, which begins when a flow takes an exchange that no flow had: from a source, or from the
+application.
+`exchangeId`:: the exchange in a flow, the same in every step. It is the `pipelite.exchangeId` of the logs.
+`parentExchangeId`:: the exchange this one was made from, `null` for the first of an execution.
+
+[cols="2,3"]
+|===
+|What happens |The exchange that goes on
+
+|to another flow: a `queue://` sink, a wire tap, a router, a recipient list, an error channel
+|same execution, a new exchange, child of the sender
+
+|an element of a `split`
+|same execution, a new exchange, child of the exchange that was split
+
+|a retry, the resume after a barrier, what the inbox gives back after a restart
+|the same exchange
+
+|what an `aggregate` releases
+|the execution of the first contribution, a new exchange, child of the first contribution; the other executions are in
+`relatedExecutionIds` and the other contributions in `relatedParentExchangeIds`
+|===
+
+An execution does not go through an external system: what a Kafka or HTTP source receives begins a new one, even if
+Pipelite sent it.
+
+In this release the lineage can be read on a `DeadLetter`, `deadLetter.lineage()`.
+
 == The dead letter queue
 
 What went to the built-in xref:error-handling.adoc#_dead_letter_queue[dead letter queue] can be listed, read and
@@ -133,7 +167,8 @@ if (management.canReadDeadLetters()) {
 * The entries come newest first. A `DeadLetterFilter` takes the flow, the failed step and the class of the exception,
 each an exact value or `null` for any. Pages are numbered from 0 and hold up to 1000 entries.
 * A `DeadLetterSummary` says when and where the exchange failed and with which exception. A `DeadLetter` adds the stack
-trace, the headers, the payload and the idempotency key, as they are: decide who can see them.
+trace, the headers, the payload, the idempotency key and the <<_following_an_execution,lineage>>, as they are: decide
+who can see them.
 * If the exchange cannot be read back, for instance because the class of its payload is no more there,
 `decodingError` says why and the headers and the payload are missing. The entry can still be read and removed.
 * `removeDeadLetter` is final. It does not send anything again.

@@ -75,9 +75,13 @@ final class PollingSourceConsumer extends DefaultPollingConsumer implements Exch
         final Exchange polled = source.poll();
         if (polled != null) {
             final ExchangeImpl exchange = SourceExchanges.asExchangeImpl(polled);
-            fixIdempotencyKey(exchange);
-            return exchange;
+            return takeIn(exchange);
         }
         return super.receive(0);
+    }
+
+    @Override
+    protected String newExchangeId() {
+        return exchangeFactory != null ? exchangeFactory.nextExchangeId() : super.newExchangeId();
     }
 }

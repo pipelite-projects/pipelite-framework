@@ -106,6 +106,10 @@ each step and where it sends exchanges, and the configuration in effect, default
 need it, and `PipeliteContext` does not change. A channel adapter can list the settings of its endpoints with
 `Endpoint#describeSourceOptions()` and `describeSinkOptions()`, without the values of the sensitive ones. See
 xref:core:management.adoc[Management].
+* *Following an execution.* Every exchange carries the id of its execution, its own id, the same in every step of a
+flow, and the id of the exchange it was made from, kept across flows, splits, aggregates, retries and restarts.
+`pipelite-management` gives them on a dead letter. The `pipelite.exchangeId` of the logs is this exchange id. See
+xref:core:management.adoc#_following_an_execution[Management].
 * *Reading the dead letter queue.* Through `pipelite-management` the entries of the dead letter queue can be listed,
 read with their headers and payload, and removed. A repository of the application offers this by implementing
 `BrowsableDeadLetterQueueRepository`. See xref:core:management.adoc#_the_dead_letter_queue[Management].

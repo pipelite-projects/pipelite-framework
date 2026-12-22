@@ -174,6 +174,8 @@ class SupplyExchangeProcessor extends AbstractFlowNode implements PipeliteContex
 
         // Through the flow's own consumer, whatever its source is: this used to go through
         // queue://<resource>, which only ever reached an internal source.
+        // The same exchange, not one made from it (issue #194)
+        recoveredExchange.setProperty(IOKeys.CONTINUED_EXCHANGE_PROPERTY_NAME, Boolean.TRUE);
         flowHolder.get().supply(recoveredExchange);
         // Not equally safe: supply(...) only enqueues on the target flow's own in-memory
         // consumer here (see this class's own Javadoc) - removed anyway for consistency with

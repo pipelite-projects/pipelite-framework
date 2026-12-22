@@ -80,6 +80,9 @@ public class DeadLetterTest {
         Assert.assertEquals("order-1", deadLetter.payload());
         Assert.assertEquals("acme", deadLetter.headers().get("tenant"));
         Assert.assertNotNull(deadLetter.idempotencyKey());
+        Assert.assertNotNull(deadLetter.lineage().executionId());
+        Assert.assertEquals(deadLetter.lineage().executionId(), deadLetter.lineage().exchangeId());
+        Assert.assertNull(deadLetter.lineage().parentExchangeId());
         Assert.assertTrue(deadLetter.stackTrace().contains("charge failed"));
         Assert.assertNull(deadLetter.decodingError());
     }
@@ -130,6 +133,7 @@ public class DeadLetterTest {
         Assert.assertEquals("no credit", deadLetter.summary().exceptionMessage());
         Assert.assertTrue(deadLetter.decodingError().contains("StreamCorruptedException"));
         Assert.assertNull(deadLetter.payload());
+        Assert.assertNull(deadLetter.lineage());
         Assert.assertTrue(deadLetter.headers().isEmpty());
     }
 

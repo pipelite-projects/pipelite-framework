@@ -53,6 +53,7 @@ public enum PropertyScope {
         Map.entry(IOKeys.FLOW_EXECUTION_LAST_EXECUTED_PROCESSOR_PROPERTY_NAME, ATTEMPT),
         Map.entry(IOKeys.FLOW_EXECUTION_ATTEMPT_NUMBER_PROPERTY_NAME, ATTEMPT),
         Map.entry(IOKeys.FLOW_EXECUTION_FAILED_PROCESSOR_PROPERTY_NAME, ATTEMPT),
+        Map.entry(IOKeys.CONTINUED_EXCHANGE_PROPERTY_NAME, ATTEMPT),
         Map.entry(IOKeys.EXECUTION_TRACKER_PROPERTY_NAME, RUN));
 
     /** The scope of the property {@code propertyName}: {@link #EXCHANGE} unless the framework classified it. */

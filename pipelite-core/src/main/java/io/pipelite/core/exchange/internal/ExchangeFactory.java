@@ -19,6 +19,9 @@ import io.pipelite.dsl.Headers;
 
 public interface ExchangeFactory {
 
+    /** A new id, for an exchange that needs one of its own without a new message. */
+    String nextExchangeId();
+
     ExchangeImpl createExchange();
     ExchangeImpl createExchange(Headers headers);
     ExchangeImpl createExchange(Headers headers, Object inputPayload);

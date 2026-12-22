@@ -31,6 +31,7 @@ import org.junit.Test;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.UUID;
+import io.pipelite.core.exchange.internal.Lineage;
 
 /**
  * What the polling service gets when it asks for the next exchange (issue #159, kept from the tests of
@@ -63,6 +64,16 @@ public class PollingSourceConsumerTest {
         final ExchangeImpl exchange = subject.receive();
 
         Assert.assertEquals("polled", exchange.getInputPayload());
+    }
+
+    @Test
+    public void whatTheSourcePollsBeginsAnExecution() {
+        payloadsToPoll.add("polled");
+
+        final Lineage lineage = Lineage.of(subject.receive());
+
+        Assert.assertNotNull(lineage.executionId());
+        Assert.assertEquals(lineage.executionId(), lineage.exchangeId());
     }
 
     @Test
@@ -164,6 +175,11 @@ public class PollingSourceConsumerTest {
     }
 
     private static class TestExchangeFactory implements ExchangeFactory {
+        @Override
+        public String nextExchangeId() {
+            return UUID.randomUUID().toString();
+        }
+
         @Override
         public ExchangeImpl createExchange() {
             return createExchange(null, null);
