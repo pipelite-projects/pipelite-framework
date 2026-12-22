@@ -26,13 +26,7 @@ public class NotEqualsOperator extends Operator {
 
     @Override
     public Object eval(Object v1, Object v2) {
-        if (v1 == v2) {
-            return Boolean.FALSE;
-        }
-        if (v1 == null || v2 == null) {
-            return Boolean.TRUE;
-        }
-        return v1.equals(v2) ? Boolean.FALSE : Boolean.TRUE;
+        return EqualsOperator.areEqual(v1, v2) ? Boolean.FALSE : Boolean.TRUE;
     }
 
 }

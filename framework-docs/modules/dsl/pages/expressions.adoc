@@ -55,6 +55,9 @@ variables are bound automatically before every evaluation:
 |arithmetic (addition/subtraction also work as unary `+`/`-`)
 |===
 
+`==` and `!=` compare numbers by value, so `5` equals `5.00`. Values of different types, such as a number and a text,
+are different: a header holding the text `'5'` is not equal to `5`.
+
 === Functions
 
 [cols="1,3"]
