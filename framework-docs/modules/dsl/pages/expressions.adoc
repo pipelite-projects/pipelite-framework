@@ -71,7 +71,8 @@ variables are bound automatically before every evaluation:
 |Square root
 
 |`ROUND(x)`, `ROUND(x, precision)`
-|Rounds a number using the engine's configured `MathContext`
+|`ROUND(x, precision)` keeps `precision` decimal places (a negative one rounds to tens, hundreds and so on);
+`ROUND(x)` rounds to the significant digits of the engine's `MathContext`. Both round half to even
 
 |`beanProperty(bean, 'path')`
 |Reads a property off `bean` by name - the only way to reach into the fields of `Payload`, since there is no `.property` dot-access syntax. Aliased as `bp`, `property`, `prop`, `jsonPath`.
