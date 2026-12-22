@@ -52,8 +52,6 @@ public class ShuntingYardFunctionImpl implements ShuntingYardFunction {
             Token token = tokenizer.next();
             switch (token.getType()) {
             case STRINGPARAM:
-                stack.push(token);
-                break;
             case LITERAL:
             case HEX_LITERAL:
                 outputQueue.add(token);

@@ -146,19 +146,17 @@ public class Tokenizer implements Iterator<Token> {
             token.setType(isHex ? TokenType.HEX_LITERAL : TokenType.LITERAL);
         }
         else if (CharacterUtils.isStringDelimiter(ch)) {
-            // is a String delimiter
+            // is a String delimiter: the literal goes up to the one that closes it, which is consumed with it
             pos++;
-            if (!previousToken.sameTypeOf(TokenType.STRINGPARAM)) {
-                ch = input.charAt(pos);
-                while (!CharacterUtils.isStringDelimiter(ch)) {
-                    token.append(input.charAt(pos++));
-                    ch = pos == input.length() ? 0 : input.charAt(pos);
-                }
-                token.setType(TokenType.STRINGPARAM);
+            while (pos < input.length() && !CharacterUtils.isStringDelimiter(input.charAt(pos))) {
+                token.append(input.charAt(pos++));
             }
-            else {
-                return nextToken();
+            if (pos == input.length()) {
+                throw new ExpressionException(
+                        "String literal not closed, it starts at character position " + (token.getPos() + 1));
             }
+            pos++;
+            token.setType(TokenType.STRINGPARAM);
         }
         else if (Braket.isBraket(ch) || CharacterUtils.isComma(ch)) {
             // Is a braket or comma
