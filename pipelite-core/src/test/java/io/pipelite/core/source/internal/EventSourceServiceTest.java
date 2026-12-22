@@ -174,6 +174,11 @@ public class EventSourceServiceTest {
     }
 
     private static class TestExchangeFactory implements ExchangeFactory {
+        @Override
+        public String nextExchangeId() {
+            return UUID.randomUUID().toString();
+        }
+
         @Override public ExchangeImpl createExchange() { return createExchange(null, null); }
         @Override public ExchangeImpl createExchange(Headers headers) { return createExchange(headers, null); }
         @Override public ExchangeImpl createExchange(Object inputPayload) { return createExchange(null, inputPayload); }

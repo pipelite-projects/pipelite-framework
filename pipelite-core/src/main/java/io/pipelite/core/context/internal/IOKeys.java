@@ -86,6 +86,27 @@ public class IOKeys {
      */
     public static final String IDEMPOTENCY_KEY_PROPERTY_NAME = "X-Idempotency-Key";
 
+    /** The execution an exchange belongs to: the id of the exchange it began with (issue #194). */
+    public static final String EXECUTION_ID_PROPERTY_NAME = "X-Execution-Id";
+
+    /**
+     * The id of an exchange from the moment a flow takes it in, the same in every step, where the id of its message
+     * changes from step to step.
+     */
+    public static final String EXCHANGE_ID_PROPERTY_NAME = "X-Exchange-Id";
+
+    /** The {@link #EXCHANGE_ID_PROPERTY_NAME} of the exchange this one was made from; absent on the first one. */
+    public static final String PARENT_EXCHANGE_ID_PROPERTY_NAME = "X-Parent-Exchange-Id";
+
+    /** The other executions an aggregate joined into this one, a list. */
+    public static final String RELATED_EXECUTION_IDS_PROPERTY_NAME = "X-Related-Execution-Ids";
+
+    /** The other exchanges an aggregate made this one from, beside its parent, a list. */
+    public static final String RELATED_PARENT_EXCHANGE_IDS_PROPERTY_NAME = "X-Related-Parent-Exchange-Ids";
+
+    /** Set on an exchange handed to a flow to go on as the exchange it already is, and removed there. */
+    public static final String CONTINUED_EXCHANGE_PROPERTY_NAME = "X-Continued-Exchange";
+
     private IOKeys(){
     }
 }

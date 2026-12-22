@@ -55,6 +55,11 @@ public class EventDrivenConsumerServiceTest {
      */
     private static final ExchangeFactory TEST_EXCHANGE_FACTORY = new ExchangeFactory() {
         @Override
+        public String nextExchangeId() {
+            return UUID.randomUUID().toString();
+        }
+
+        @Override
         public ExchangeImpl createExchange() {
             return createExchange(null, null);
         }

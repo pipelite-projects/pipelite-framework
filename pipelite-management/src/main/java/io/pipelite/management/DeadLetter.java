@@ -26,9 +26,10 @@ import java.util.Map;
  * @param headers        the headers of the exchange
  * @param payload        the payload of the exchange
  * @param idempotencyKey the idempotency key of the exchange
- * @param decodingError  why the exchange could not be read back, in which case there are no headers, payload or key;
+ * @param lineage        where the exchange comes from, {@code null} if it could not be read back
+ * @param decodingError  why the exchange could not be read back, in which case there are no headers, payload, key or lineage;
  *                       {@code null} if it could
  */
 public record DeadLetter(DeadLetterSummary summary, String stackTrace, Map<String, Object> headers, Object payload,
-                         String idempotencyKey, String decodingError) {
+                         String idempotencyKey, ExchangeLineage lineage, String decodingError) {
 }

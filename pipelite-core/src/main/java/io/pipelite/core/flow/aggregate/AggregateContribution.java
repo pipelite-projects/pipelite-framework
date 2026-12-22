@@ -20,12 +20,13 @@ import io.pipelite.core.exchange.internal.HeadersImpl;
 
 import java.io.Serializable;
 import java.util.Objects;
+import io.pipelite.core.exchange.internal.Lineage;
 
 /**
  * What one exchange handed to an aggregate: its headers and payload, the id of its message, and the contributor it
  * counts as (its idempotency key, the same each time the work is repeated, so an exchange replayed after a crash
- * counts once). The properties of the exchange are deliberately not kept: they belong to the thread that is
- * processing it (the inbox entry, the retry dump), not to what it contributed.
+ * counts once). Of the properties of the exchange only where it came from is kept: the others belong to the thread
+ * that is processing it (the inbox entry, the retry dump), not to what it contributed.
  */
 public final class AggregateContribution implements Serializable {
 
@@ -35,8 +36,16 @@ public final class AggregateContribution implements Serializable {
     private final String messageId;
     private final HeadersImpl headers;
     private final Object payload;
+    // null in a state written before issue #194
+    private final Lineage lineage;
 
     public AggregateContribution(String contributorId, String messageId, HeadersImpl headers, Object payload) {
+        this(contributorId, messageId, headers, payload, null);
+    }
+
+    public AggregateContribution(String contributorId, String messageId, HeadersImpl headers, Object payload,
+                                 Lineage lineage) {
+        this.lineage = lineage;
         this.contributorId = Objects.requireNonNull(contributorId, "contributorId is required and cannot be null");
         this.messageId = messageId;
         this.headers = Objects.requireNonNull(headers, "headers is required and cannot be null");
@@ -45,7 +54,7 @@ public final class AggregateContribution implements Serializable {
 
     static AggregateContribution of(String contributorId, ExchangeImpl exchange) {
         return new AggregateContribution(contributorId, exchange.getInput().getId(),
-            new HeadersImpl((HeadersImpl) exchange.getHeaders()), exchange.getInputPayload());
+            new HeadersImpl((HeadersImpl) exchange.getHeaders()), exchange.getInputPayload(), Lineage.of(exchange));
     }
 
     public String getContributorId() {
@@ -63,5 +72,10 @@ public final class AggregateContribution implements Serializable {
 
     public Object getPayload() {
         return payload;
+    }
+
+    /** Where the exchange that contributed came from, or {@code null} if that was not kept. */
+    public Lineage getLineage() {
+        return lineage;
     }
 }

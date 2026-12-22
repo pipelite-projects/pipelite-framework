@@ -25,6 +25,7 @@ import io.pipelite.dsl.split.SplitHeaders;
 
 import java.util.Collection;
 import java.util.Objects;
+import io.pipelite.core.exchange.internal.Lineage;
 
 /**
  * Splits a {@code Collection} payload into one exchange per element, and sends each of them on through the nodes that
@@ -91,6 +92,8 @@ class SplitterNode extends AbstractFlowNode implements PipeliteContextAware {
         int position = 0;
         for (Object element : elements) {
             final ExchangeImpl child = exchangeFactory.deriveExchange(exchange, element);
+            // each element is an exchange of its own, child of the one that is split
+            Lineage.of(exchange).child(child.getInput().getId()).applyTo(child);
             child.putHeader(SplitHeaders.ID, splitId);
             child.putHeader(SplitHeaders.INDEX, position);
             child.putHeader(SplitHeaders.SIZE, size);

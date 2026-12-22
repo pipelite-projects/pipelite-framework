@@ -27,6 +27,8 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.TimeUnit;
 import io.pipelite.spi.endpoint.Endpoint;
+import io.pipelite.core.exchange.internal.Lineage;
+import java.util.UUID;
 
 public non-sealed class DefaultPollingConsumer extends AbstractConsumer implements PollingConsumer, DurableInboxAware, IdempotencyKeyAware {
 
@@ -115,11 +117,13 @@ public non-sealed class DefaultPollingConsumer extends AbstractConsumer implemen
     }
 
     /**
-     * For a source that hands an exchange over without queueing it ({@link #consume} does it for the others): fixes its
-     * idempotency key, if it has none (issue #40).
+     * Takes an exchange into the flow: fixes its idempotency key, if it has none (issue #40), and gives what goes on in
+     * the flow, with ids of its own (issue #194). {@link #consume} does it; a source that hands an exchange over
+     * without queueing it calls this.
      */
-    protected final void fixIdempotencyKey(ExchangeImpl exchange) {
+    protected final ExchangeImpl takeIn(ExchangeImpl exchange) {
         IdempotencyKeys.ensure(exchange, idempotencyKey, getFlowName());
+        return Lineage.enter(exchange, this::newExchangeId);
     }
 
     @Override
@@ -133,26 +137,26 @@ public non-sealed class DefaultPollingConsumer extends AbstractConsumer implemen
             Thread.currentThread().interrupt();
             return;
         }
-        // Before the write to the inbox, so that the entry carries it (issue #40).
-        IdempotencyKeys.ensure(exchange, idempotencyKey, getFlowName());
+        // Before the write to the inbox, so that the entry carries the key and the ids.
+        final ExchangeImpl taken = takeIn(exchange);
         // Durable write-through (issue #70): must complete before queue.put, same reasoning as
         // EventDrivenConsumer#process - a no-op when durability is disabled for this source.
         final String resupliedEntryId = exchange.getProperty(IOKeys.DURABLE_INBOX_RESUPPLIED_ENTRY_ID_PROPERTY_NAME, String.class);
         if (resupliedEntryId != null) {
             // A recovery resupply (see IOKeys' own Javadoc on this property) - resume the
             // ORIGINAL entry instead of writing a new, duplicate one.
-            exchange.setProperty(IOKeys.DURABLE_INBOX_ENTRY_ID_PROPERTY_NAME, resupliedEntryId);
-            exchange.removeProperty(IOKeys.DURABLE_INBOX_RESUPPLIED_ENTRY_ID_PROPERTY_NAME);
+            taken.setProperty(IOKeys.DURABLE_INBOX_ENTRY_ID_PROPERTY_NAME, resupliedEntryId);
+            taken.removeProperty(IOKeys.DURABLE_INBOX_RESUPPLIED_ENTRY_ID_PROPERTY_NAME);
         } else {
-            final String entryId = durableInbox.enqueue(EXCHANGE_TO_BYTES.convert(exchange),
+            final String entryId = durableInbox.enqueue(EXCHANGE_TO_BYTES.convert(taken),
                 inboxMetadata(exchange.getInput().getId(), getFlowName()));
             if (entryId != null) {
-                exchange.setProperty(IOKeys.DURABLE_INBOX_ENTRY_ID_PROPERTY_NAME, entryId);
+                taken.setProperty(IOKeys.DURABLE_INBOX_ENTRY_ID_PROPERTY_NAME, entryId);
             }
         }
         synchronized (LOCK){
             try{
-                queue.put(exchange);
+                queue.put(taken);
             }catch(InterruptedException exception){
                 Thread.currentThread().interrupt();
             }
@@ -192,5 +196,10 @@ public non-sealed class DefaultPollingConsumer extends AbstractConsumer implemen
                 durableInbox.acknowledge(entryId);
             }
         }
+    }
+
+    /** Gives the ids of this consumer; without one it makes its own. */
+    protected String newExchangeId() {
+        return UUID.randomUUID().toString();
     }
 }

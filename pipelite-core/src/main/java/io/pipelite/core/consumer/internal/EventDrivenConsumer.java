@@ -33,6 +33,9 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.atomic.AtomicLong;
 import io.pipelite.spi.endpoint.Endpoint;
+import io.pipelite.core.exchange.internal.ExchangeFactory;
+import io.pipelite.core.exchange.internal.Lineage;
+import java.util.UUID;
 
 public class EventDrivenConsumer extends DefaultConsumer implements DurableInboxAware, IdempotencyKeyAware {
 
@@ -71,6 +74,7 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
 
     /** How the source says the idempotency key is read from a request (issue #40); {@code null}: it is generated. */
     private volatile Correlation idempotencyKey;
+    private volatile ExchangeFactory exchangeFactory;
 
     /** Keeps the exchanges with the same key in sequence (issue #156); {@code null} when the source does not order. */
     private volatile OrderedAdmission ordering;
@@ -112,6 +116,15 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
 
     public void setExecutionObserver(ExecutionObserver executionObserver) {
         this.executionObserver = executionObserver;
+    }
+
+    void setExchangeFactory(ExchangeFactory exchangeFactory) {
+        this.exchangeFactory = exchangeFactory;
+    }
+
+    private String newExchangeId() {
+        // without a factory only in a test that builds a consumer by itself
+        return exchangeFactory != null ? exchangeFactory.nextExchangeId() : UUID.randomUUID().toString();
     }
 
     @Override
@@ -185,6 +198,7 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
     @Override
     public void process(ExchangeImpl exchange) {
         final long exchangeNumber = exchangeCount.incrementAndGet();
+        ExchangeImpl taken = exchange;
         try {
             preProcessExchange(exchange);
             // postProcessExchange (marks this consumer as the last-executed processor) must run
@@ -203,6 +217,8 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
                 // Before the write to the inbox, so that the entry carries it: what is given back after a restart has the
                 // same key as the first time (issue #40).
                 IdempotencyKeys.ensure(exchange, idempotencyKey, getFlowName());
+                // What goes on in this flow has ids of its own (issue #194)
+                taken = Lineage.enter(exchange, this::newExchangeId);
                 pressureGate.beforeEnqueue(this::pending);
                 // Durable write-through (issue #70), same happens-before reasoning as
                 // postProcessExchange above: must complete before queue.put so the dispatch thread
@@ -212,20 +228,20 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
                 if (resupliedEntryId != null) {
                     // A recovery resupply (see IOKeys' own Javadoc on this property) - resume the
                     // ORIGINAL entry instead of writing a new, duplicate one.
-                    exchange.setProperty(IOKeys.DURABLE_INBOX_ENTRY_ID_PROPERTY_NAME, resupliedEntryId);
-                    exchange.removeProperty(IOKeys.DURABLE_INBOX_RESUPPLIED_ENTRY_ID_PROPERTY_NAME);
+                    taken.setProperty(IOKeys.DURABLE_INBOX_ENTRY_ID_PROPERTY_NAME, resupliedEntryId);
+                    taken.removeProperty(IOKeys.DURABLE_INBOX_RESUPPLIED_ENTRY_ID_PROPERTY_NAME);
                 } else {
-                    final String entryId = durableInbox.enqueue(EXCHANGE_TO_BYTES.convert(exchange),
+                    final String entryId = durableInbox.enqueue(EXCHANGE_TO_BYTES.convert(taken),
                         inboxMetadata(exchange.getInput().getId(), getFlowName()));
                     if (entryId != null) {
-                        exchange.setProperty(IOKeys.DURABLE_INBOX_ENTRY_ID_PROPERTY_NAME, entryId);
+                        taken.setProperty(IOKeys.DURABLE_INBOX_ENTRY_ID_PROPERTY_NAME, entryId);
                     }
                 }
             }
             // The execution of a flow is not the one of the flow the exchange came from: it gets its own tracker, if
             // someone awaits this flow, when it starts.
-            exchange.removeProperty(IOKeys.EXECUTION_TRACKER_PROPERTY_NAME);
-            queue.put(PriorityExchange.withNormalPriority(exchange, exchangeNumber));
+            taken.removeProperty(IOKeys.EXECUTION_TRACKER_PROPERTY_NAME);
+            queue.put(PriorityExchange.withNormalPriority(taken, exchangeNumber));
             /*
             synchronized (this){
                 if(tag != null && sysLogger.isTraceEnabled()){
@@ -322,7 +338,7 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
         final ExchangeImpl exchange = item.getExchange();
         final String previousCorrelationId = MDC.get(MDC_EXCHANGE_ID_KEY);
         final String previousFlowName = MDC.get(MDC_FLOW_NAME_KEY);
-        MDC.put(MDC_EXCHANGE_ID_KEY, exchange.getInput().getId());
+        MDC.put(MDC_EXCHANGE_ID_KEY, Lineage.exchangeIdOf(exchange));
         MDC.put(MDC_FLOW_NAME_KEY, getFlowName());
         try {
             item.getResumeTarget().process(exchange);
@@ -365,7 +381,7 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
     void dispatchToNext(ExchangeImpl exchange, String orderKey) {
         final String previousCorrelationId = MDC.get(MDC_EXCHANGE_ID_KEY);
         final String previousFlowName = MDC.get(MDC_FLOW_NAME_KEY);
-        MDC.put(MDC_EXCHANGE_ID_KEY, exchange.getInput().getId());
+        MDC.put(MDC_EXCHANGE_ID_KEY, Lineage.exchangeIdOf(exchange));
         MDC.put(MDC_FLOW_NAME_KEY, getFlowName());
         // Captured BEFORE dispatch, not read back off `exchange` after (issue #70): a node
         // further down this flow's own chain (a plain, uncopied `.toSink("queue://...")` producer,

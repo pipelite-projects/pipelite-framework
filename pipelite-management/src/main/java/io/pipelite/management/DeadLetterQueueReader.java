@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import io.pipelite.core.exchange.internal.Lineage;
 
 /** Reads and empties the dead letter queue of a context, whatever repository holds it. */
 final class DeadLetterQueueReader {
@@ -104,7 +105,7 @@ final class DeadLetterQueueReader {
             final ExchangeImpl exchange = new ByteArrayToObjectConverter()
                 .convert(BaseEncoding.base64().decode(entry.getExchangeData()), ExchangeImpl.class);
             return new DeadLetter(summaryOf(entry), entry.getStackTrace(), headersOf(exchange),
-                exchange.getInputPayload(), exchange.getIdempotencyKey(), null);
+                exchange.getInputPayload(), exchange.getIdempotencyKey(), lineageOf(exchange), null);
         } catch (RuntimeException | LinkageError failure) {
             // a class of the payload that is no more there, or has changed: the rest of the entry is still of use
             return unreadable(entry, rootCauseOf(failure).toString());
@@ -120,8 +121,14 @@ final class DeadLetterQueueReader {
         return Collections.unmodifiableMap(headers);
     }
 
+    private static ExchangeLineage lineageOf(ExchangeImpl exchange) {
+        final Lineage lineage = Lineage.of(exchange);
+        return new ExchangeLineage(lineage.executionId(), lineage.exchangeId(), lineage.parentExchangeId(),
+            lineage.relatedExecutionIds(), lineage.relatedParentExchangeIds());
+    }
+
     private static DeadLetter unreadable(DeadLetteredExchange entry, String why) {
-        return new DeadLetter(summaryOf(entry), entry.getStackTrace(), Map.of(), null, null, why);
+        return new DeadLetter(summaryOf(entry), entry.getStackTrace(), Map.of(), null, null, null, why);
     }
 
     private static Throwable rootCauseOf(Throwable failure) {

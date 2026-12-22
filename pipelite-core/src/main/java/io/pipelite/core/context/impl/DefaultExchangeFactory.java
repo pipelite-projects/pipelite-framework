@@ -36,6 +36,11 @@ public class DefaultExchangeFactory implements ExchangeFactory {
     }
 
     @Override
+    public String nextExchangeId() {
+        return messageFactory.createMessage().getId();
+    }
+
+    @Override
     public ExchangeImpl createExchange() {
         return createExchange(null, null);
     }

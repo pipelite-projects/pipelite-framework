@@ -46,6 +46,7 @@ import java.util.function.Supplier;
 import io.pipelite.core.context.internal.DescribesConfiguration;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import io.pipelite.core.exchange.internal.Lineage;
 
 /**
  * Holds the exchanges that reach it, in groups, until a group is complete, then lets one exchange go on (issue #163).
@@ -301,6 +302,11 @@ class AggregateNode extends AbstractFlowNode implements PipeliteContextAware, Sp
         released.setProperty(IOKeys.IDEMPOTENCY_KEY_PROPERTY_NAME,
             aggregateId() + "/" + key + "/" + (createdAt != null ? createdAt.toEpochMilli() : "0"));
         released.setOutputPayload(payload);
+        // With no contribution, an empty split, it is a child of the exchange that was split (issue #194)
+        final Lineage lineage = ordered.isEmpty() && current != null
+            ? Lineage.of(current).child(released.getInput().getId())
+            : Lineage.joining(ordered.stream().map(AggregateContribution::getLineage).toList(), released.getInput().getId());
+        lineage.applyTo(released);
         return released;
     }
 
@@ -418,6 +424,9 @@ class AggregateNode extends AbstractFlowNode implements PipeliteContextAware, Sp
             closed.timeout(), closed.contributions().size(), closed.expected());
         for (AggregateContribution contribution : closed.contributions()) {
             final ExchangeImpl exchange = exchangeFactory.createExchange(contribution.getHeaders(), contribution.getPayload());
+            if (contribution.getLineage() != null) {
+                contribution.getLineage().applyTo(exchange);
+            }
             if (!deadLetter(exchange, timeoutException)) {
                 // Nowhere to put them: the group stays closed by the timeout, and the next run tries again.
                 return;
