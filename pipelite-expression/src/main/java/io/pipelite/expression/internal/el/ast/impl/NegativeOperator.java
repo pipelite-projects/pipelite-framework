@@ -29,7 +29,7 @@ public class NegativeOperator extends UnaryOperator {
     @Override
     public Object evalUnary(Object v1) {
         BigDecimal value = (BigDecimal) v1;
-        return value.multiply(BigDecimal.valueOf(1));
+        return value.negate();
     }
 
 }

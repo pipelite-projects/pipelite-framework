@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 
+import io.pipelite.expression.internal.el.Constants;
 import io.pipelite.expression.internal.el.ast.Operator;
 import io.pipelite.expression.internal.el.ast.UnaryOperator;
 import io.pipelite.common.support.ToStringBuilder;
@@ -98,7 +99,7 @@ public class OperatorRegistryTreeMapImpl extends TreeMap<String, Operator> imple
         public AddOperationImpl(Operator operator) {
             String operatorKey = operator.getName();
             if (operator instanceof UnaryOperator) {
-                operatorKey = String.format("u%s", operator.getName());
+                operatorKey = operator.getName() + Constants.UNARY_OPERATOR_SUFFIX;
             }
             this.operatorKey = operatorKey;
             put(this.operatorKey, operator);

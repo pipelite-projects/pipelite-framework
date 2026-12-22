@@ -67,7 +67,7 @@ public class ShuntingYardFunctionImpl implements ShuntingYardFunction {
                 lastFunction = token;
                 break;
             case COMMA:
-                if (previousToken != null && previousToken.sameTypeOf(TokenType.OPERATOR)) {
+                if (isAwaitingOperand(previousToken)) {
                     throw new ExpressionException("Missing parameter(s) for operator " + previousToken
                             + " at character position " + previousToken.getPos());
                 }
@@ -95,7 +95,7 @@ public class ShuntingYardFunctionImpl implements ShuntingYardFunction {
                 break;
             }
             case UNARY_OPERATOR: {
-                if (previousToken != null && !previousToken.sameTypeOf(TokenType.OPERATOR)
+                if (previousToken != null && !isAwaitingOperand(previousToken)
                         && !previousToken.sameTypeOf(TokenType.COMMA)
                         && !previousToken.sameTypeOf(TokenType.OPEN_BRAKET)) {
                     throw new ExpressionException("Invalid position for unary operator " + token
@@ -132,7 +132,7 @@ public class ShuntingYardFunctionImpl implements ShuntingYardFunction {
                 stack.push(token);
                 break;
             case CLOSED_BRAKET:
-                if (previousToken != null && previousToken.sameTypeOf(TokenType.OPERATOR)) {
+                if (isAwaitingOperand(previousToken)) {
                     throw new ExpressionException("Missing parameter(s) for operator " + previousToken
                             + " at character position " + previousToken.getPos());
                 }
@@ -158,6 +158,11 @@ public class ShuntingYardFunctionImpl implements ShuntingYardFunction {
             outputQueue.add(element);
         }
         return outputQueue;
+    }
+
+    private boolean isAwaitingOperand(Token token) {
+        return token != null
+                && (token.sameTypeOf(TokenType.OPERATOR) || token.sameTypeOf(TokenType.UNARY_OPERATOR));
     }
 
     private void shuntOperators(List<Token> outputQueue, Stack<Token> stack, Operator o1) {
