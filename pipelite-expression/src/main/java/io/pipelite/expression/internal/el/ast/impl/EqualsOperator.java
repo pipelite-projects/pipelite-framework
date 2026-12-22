@@ -25,8 +25,16 @@ public class EqualsOperator extends Operator {
     }
 
     @Override
-    @SuppressWarnings({ "rawtypes", "unchecked" })
     public Object eval(Object arg1, Object arg2) {
+        return areEqual(arg1, arg2);
+    }
+
+    /**
+     * Numbers and other comparable values of the same type are compared by value, so that {@code 5} and {@code 5.0}
+     * are equal. Values of types that cannot be compared are different. {@code !=} is the negation of this.
+     */
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    static boolean areEqual(Object arg1, Object arg2) {
         if (arg1 == arg2) {
             return true;
         }
@@ -41,8 +49,8 @@ public class EqualsOperator extends Operator {
 
     }
 
-    private boolean areComparable(Object arg1, Object arg2) {
-        return Comparable.class.isAssignableFrom(arg1.getClass()) && Comparable.class.isAssignableFrom(arg2.getClass());
+    private static boolean areComparable(Object arg1, Object arg2) {
+        return arg1 instanceof Comparable && arg1.getClass().isInstance(arg2);
     }
 
 }
