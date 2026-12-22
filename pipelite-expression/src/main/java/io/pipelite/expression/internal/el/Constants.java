@@ -58,6 +58,12 @@ public class Constants {
             "2.71828182845904523536028747135266249775724709369995957496696762772407663");
 
     /**
+     * Ends the surface of a unary operator, and the key it is registered with: {@code -u} is the unary {@code -}, which
+     * is not the subtraction.
+     */
+    public final static String UNARY_OPERATOR_SUFFIX = "u";
+
+    /**
      * The null literal, in any case. A literal, not a variable: a variable cannot hold null.
      */
     public final static String NULL_LITERAL = "null";

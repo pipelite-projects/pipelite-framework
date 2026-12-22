@@ -241,9 +241,10 @@ public class Tokenizer implements Iterator<Token> {
                     token.append(greedyMatch);
                 }
                 if (previousToken == null || previousToken.sameTypeOf(TokenType.OPERATOR)
+                        || previousToken.sameTypeOf(TokenType.UNARY_OPERATOR)
                         || previousToken.sameTypeOf(TokenType.OPEN_BRAKET)
                         || previousToken.sameTypeOf(TokenType.COMMA)) {
-                    token.append("u");
+                    token.append(Constants.UNARY_OPERATOR_SUFFIX);
                     token.setType(TokenType.UNARY_OPERATOR);
                 }
                 else {
