@@ -1,0 +1,61 @@
+/*
+ * Copyright (C) 2023-2024 the original author or authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.pipelite.management;
+
+import io.pipelite.common.support.Preconditions;
+import io.pipelite.core.context.PipeliteContext;
+import io.pipelite.core.context.internal.InternalPipeliteContext;
+import io.pipelite.dsl.definition.FlowDefinition;
+
+import java.util.Collection;
+
+/**
+ * What a management tool reads from the context of a running application. It is kept apart from {@link
+ * PipeliteContext}, the interface applications use: the code of a flow has no need for it.
+ */
+public final class PipeliteManagement {
+
+    private final InternalPipeliteContext context;
+
+    private PipeliteManagement(InternalPipeliteContext context) {
+        this.context = context;
+    }
+
+    /**
+     * The management view of {@code context}. It can be taken before or after the context has started.
+     *
+     * @throws IllegalArgumentException if {@code context} is null, or is not one the framework created.
+     */
+    public static PipeliteManagement of(PipeliteContext context) {
+        Preconditions.notNull(context, "context is required and cannot be null");
+        if (!(context instanceof InternalPipeliteContext internalContext)) {
+            throw new IllegalArgumentException("Unable to manage a context of type " + context.getClass().getName()
+                + ": it is not a context of the framework");
+        }
+        return new PipeliteManagement(internalContext);
+    }
+
+    /**
+     * The definitions of the flows registered in the context, in the order they were registered. The flows the
+     * framework builds for itself, such as the one that runs the retries, are not among them.
+     *
+     * @return a read-only copy: it cannot be changed, and a flow registered later does not appear in it.
+     */
+    public Collection<FlowDefinition> getFlowDefinitions() {
+        return context.getFlowDefinitions();
+    }
+
+}

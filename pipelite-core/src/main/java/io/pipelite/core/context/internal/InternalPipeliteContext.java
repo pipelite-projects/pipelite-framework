@@ -24,14 +24,17 @@ import io.pipelite.core.flow.barrier.BarrierRepository;
 import io.pipelite.core.flow.internal.Flow;
 import io.pipelite.core.exchange.internal.ExchangeFactory;
 import io.pipelite.core.flow.execution.inbox.DurableInboxProvider;
+import io.pipelite.dsl.definition.FlowDefinition;
 
+import java.util.Collection;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 
 /**
  * What the nodes and the factories of the framework need from a context, and the code of a flow must not
  * see: the registry of the flows, the factories, the repositories, the worker pool. It was part of {@link
- * PipeliteContext}, the interface applications use, until issue #159.
+ * PipeliteContext}, the interface applications use, until issue #159. It is also what {@code pipelite-management}
+ * reads on behalf of the management tools.
  */
 public interface InternalPipeliteContext extends PipeliteContext {
 
@@ -51,6 +54,13 @@ public interface InternalPipeliteContext extends PipeliteContext {
      * since issue #102 no DSL method takes it as a destination (see {@link #supplyExchange}).
      */
     Optional<Flow> tryFindFlowByName(String flowName);
+
+    /**
+     * The definitions of the flows registered in this context, in the order they were registered, before or after
+     * {@link #start()}, as a read-only copy. The flows the framework builds for itself, such as the one that runs
+     * the retries, are not among them.
+     */
+    Collection<FlowDefinition> getFlowDefinitions();
 
     EndpointFactory getEndpointFactory();
 
