@@ -56,7 +56,9 @@ class ExpressionFilterNode implements Processor, DescribesConfiguration {
         expressionParser.putVariable(PAYLOAD_VARIABLE_NAME, exchange.getInputPayload());
         expressionParser.putVariable(HEADERS_VARIABLE_NAME, exchange.getHeaders());
 
-        final boolean isSatisfied = expressionParser.evaluateAs(expression, Boolean.class);
+        // No value is not false: filtering the exchange out would lose it without a trace
+        final Boolean isSatisfied = Preconditions.notNull(expressionParser.evaluateAs(expression, Boolean.class),
+            String.format("Filter expression '%s' has no boolean value: it yields null or a blank text", expression));
 
         if(!isSatisfied){
             if(logger.isDebugEnabled()){

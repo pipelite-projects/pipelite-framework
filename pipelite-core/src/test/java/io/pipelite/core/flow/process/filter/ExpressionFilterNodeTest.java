@@ -22,6 +22,7 @@ import io.pipelite.expression.ExpressionParser;
 import io.pipelite.core.exchange.internal.DistributedIdentityGeneratorImpl;
 import io.pipelite.core.exchange.internal.ExchangeImpl;
 import io.pipelite.core.exchange.internal.ExchangeFactory;
+import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
 import org.mockito.Mockito;
@@ -89,5 +90,52 @@ public class ExpressionFilterNodeTest {
 
         Mockito.verify(processContribution).stopExecution();
 
+    }
+
+    @Test
+    public void givenAMissingHeader_whenItIsTheWholeExpression_thenTheErrorNamesTheExpression(){
+
+        assertNoBooleanValue("Headers['flag']", exchangeFactory.createExchange());
+
+    }
+
+    @Test
+    public void givenABlankHeader_whenItIsTheWholeExpression_thenTheErrorNamesTheExpression(){
+
+        final ExchangeImpl exchange = exchangeFactory.createExchange();
+        exchange.putHeader("flag", " ");
+
+        assertNoBooleanValue("Headers['flag']", exchange);
+
+    }
+
+    @Test
+    public void givenNoPayload_whenItIsTheWholeExpression_thenTheErrorNamesTheExpression(){
+
+        assertNoBooleanValue("Payload", exchangeFactory.createExchange());
+
+    }
+
+    @Test
+    public void givenATextHeader_whenComparedWithText_thenAMissingOneIsFiltered(){
+
+        final ExpressionFilterNode onlyFlagged = new ExpressionFilterNode("Headers['flag'] == 'true'", expressionParser);
+        final ProcessContribution processContribution = Mockito.mock(ProcessContribution.class);
+
+        onlyFlagged.process(exchangeFactory.createExchange(), processContribution);
+
+        Mockito.verify(processContribution).stopExecution();
+
+    }
+
+    private void assertNoBooleanValue(String expression, ExchangeImpl exchange){
+        final ExpressionFilterNode filter = new ExpressionFilterNode(expression, expressionParser);
+        final ProcessContribution processContribution = Mockito.mock(ProcessContribution.class);
+
+        final IllegalArgumentException error = Assert.assertThrows(IllegalArgumentException.class,
+            () -> filter.process(exchange, processContribution));
+
+        Assert.assertTrue(error.getMessage(), error.getMessage().contains(expression));
+        Mockito.verifyNoInteractions(processContribution);
     }
 }
