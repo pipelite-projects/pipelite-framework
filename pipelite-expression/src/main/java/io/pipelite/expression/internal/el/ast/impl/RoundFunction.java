@@ -22,6 +22,10 @@ import java.util.List;
 import io.pipelite.expression.internal.el.ast.MathFunction;
 import io.pipelite.common.support.Preconditions;
 
+/**
+ * {@code ROUND(x)} rounds to the precision of the {@link MathContext}; {@code ROUND(x, precision)} keeps
+ * {@code precision} decimal places. Both use the rounding mode of the {@link MathContext}.
+ */
 public class RoundFunction extends MathFunction {
 
     public RoundFunction(String name, MathContext mathContext) {
@@ -32,13 +36,15 @@ public class RoundFunction extends MathFunction {
     public Object doEvaluation(List<Object> parameters) {
         Preconditions.notNull(parameters.get(0), "First argument may not be null");
         BigDecimal toRound = (BigDecimal) parameters.get(0);
-        Integer precisionAsInteger = 1;
-        if (parameters.size() > 1) {
-            BigDecimal precision = (BigDecimal) parameters.get(1);
-            precisionAsInteger = precision != null ? precision.intValue() : 1;
+        if (parameters.size() == 1) {
+            return toRound.round(mathContext);
         }
-        toRound.setScale(precisionAsInteger, mathContext.getRoundingMode());
-        return toRound.round(mathContext);
+        Preconditions.notNull(parameters.get(1), "Precision of ROUND may not be null");
+        int precision = ((BigDecimal) parameters.get(1)).intValue();
+        // Not rounded to the MathContext too, which would take back decimal places from a large number
+        BigDecimal rounded = toRound.setScale(precision, mathContext.getRoundingMode());
+        // A negative precision rounds to tens, hundreds and so on: 1200, not 1.2E+3
+        return rounded.scale() < 0 ? rounded.setScale(0) : rounded;
     }
 
 }
