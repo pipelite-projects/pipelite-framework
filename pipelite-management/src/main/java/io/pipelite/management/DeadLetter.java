@@ -18,8 +18,8 @@ package io.pipelite.management;
 import java.util.Map;
 
 /**
- * An entry of the dead letter queue with the exchange it holds. Headers are as the flow had them, with nothing hidden:
- * who shows them decides who can see them. The payload is not here, only its class: it is asked for on its own, with
+ * An entry of the dead letter queue with the exchange it holds. Headers are as the flow had them, apart from what the
+ * {@link ExchangeMask} hides, if one is set. The payload is not here, only its class: it is asked for on its own, with
  * {@link PipeliteManagement#findDeadLetterPayload(String)}.
  *
  * @param summary        what the list says of the entry

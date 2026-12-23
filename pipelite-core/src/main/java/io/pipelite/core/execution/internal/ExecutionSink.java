@@ -20,4 +20,11 @@ public interface ExecutionSink {
 
     void record(ExecutionRecord record);
 
+    /** A run begins: who reads exchanges keeps it until it is {@link #finished}. */
+    default void started(ExecutionRun run) {
+    }
+
+    default void finished(ExecutionRun run) {
+    }
+
 }

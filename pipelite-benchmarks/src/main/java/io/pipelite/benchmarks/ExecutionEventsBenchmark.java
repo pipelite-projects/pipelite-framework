@@ -49,7 +49,8 @@ import java.util.concurrent.TimeUnit;
  * that almost all the time is the framework's. The durable inbox is off: its writes would hide the difference.
  * <p>
  * With {@code recording=off} nothing of {@code pipelite-management} is used, so the same run against the jars of a
- * version without it gives the baseline.
+ * version without it gives the baseline. With {@code recording=snapshots} the exchanges can be read too, and the last
+ * hundred runs are kept.
  */
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.AverageTime)
@@ -61,7 +62,7 @@ public class ExecutionEventsBenchmark {
 
     private static final int BATCH = 1000;
 
-    @Param({"off", "on"})
+    @Param({"off", "on", "snapshots"})
     public String recording;
 
     private ConfigurablePipeliteContext context;
@@ -93,8 +94,8 @@ public class ExecutionEventsBenchmark {
             .process("second", nothing)
             .process("third", count)
             .build());
-        if ("on".equals(recording)) {
-            Recording.start(context);
+        if (!"off".equals(recording)) {
+            Recording.start(context, "snapshots".equals(recording));
         }
         context.start();
     }
@@ -127,8 +128,10 @@ public class ExecutionEventsBenchmark {
     /** Apart, so that the classes of the management module are loaded only when it is used. */
     private static final class Recording {
 
-        private static void start(ConfigurablePipeliteContext context) {
-            PipeliteManagement.of(context).recordExecutions(RecordingOptions.defaults());
+        private static void start(ConfigurablePipeliteContext context, boolean snapshots) {
+            PipeliteManagement.of(context).recordExecutions(snapshots
+                ? RecordingOptions.defaults().withExchangeSnapshots(true).keepingFinished(100)
+                : RecordingOptions.defaults());
         }
 
     }

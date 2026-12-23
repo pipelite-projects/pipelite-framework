@@ -16,7 +16,7 @@
 package io.pipelite.management;
 
 import io.pipelite.common.support.Preconditions;
-import io.pipelite.core.exchange.internal.Lineage;
+import io.pipelite.core.exchange.internal.ExchangeImpl;
 import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.ExecutionRecord;
 import io.pipelite.core.execution.internal.ExecutionSink;
@@ -27,11 +27,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
+import io.pipelite.core.execution.internal.ExecutionRun;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * What the flows of a context did, from the moment it was asked for with
- * {@link PipeliteManagement#recordExecutions(RecordingOptions)}: the last events, readable after a given one, and the
- * listeners told of the new ones. It is all in memory.
+ * {@link PipeliteManagement#recordExecutions(RecordingOptions)}: the last events, readable after a given one, the
+ * listeners told of the new ones and, if asked for, the exchanges the flows work on. It is all in memory.
  */
 public final class ExecutionJournal implements AutoCloseable {
 
@@ -43,18 +46,27 @@ public final class ExecutionJournal implements AutoCloseable {
     private final ExecutionProbe probe;
     private final RecordingOptions options;
     private final EventBuffer buffer;
+    private final Masking masking;
+    private final PayloadRenderers renderers;
+    // null unless the exchanges are asked for
+    private final ExchangeRegistry exchanges;
     private final Sink sink = new Sink();
     private final Map<ExecutionListener, Thread> listeners = new ConcurrentHashMap<>();
     private volatile boolean closed;
 
-    private ExecutionJournal(ExecutionProbe probe, RecordingOptions options) {
+    private ExecutionJournal(ExecutionProbe probe, RecordingOptions options, Masking masking, PayloadRenderers renderers) {
         this.probe = probe;
         this.options = options;
         this.buffer = new EventBuffer(options.capacity());
+        this.masking = masking;
+        this.renderers = renderers;
+        this.exchanges = options.exchangeSnapshots() ? new ExchangeRegistry(options.finishedKept()) : null;
     }
 
-    static ExecutionJournal of(ExecutionProbe probe, RecordingOptions options) {
-        final ExecutionSink installed = probe.install(() -> new ExecutionJournal(probe, options).sink);
+    static ExecutionJournal of(ExecutionProbe probe, RecordingOptions options, Masking masking,
+                               PayloadRenderers renderers) {
+        final ExecutionSink installed = probe.install(
+            () -> new ExecutionJournal(probe, options, masking, renderers).sink);
         final ExecutionJournal journal = ((Sink) installed).journal();
         if (!journal.options.equals(options)) {
             throw new IllegalStateException("The executions are already recorded with " + journal.options
@@ -71,12 +83,53 @@ public final class ExecutionJournal implements AutoCloseable {
             throw new IllegalArgumentException("sequence cannot be negative and limit must be positive: "
                 + sequence + ", " + limit);
         }
-        return buffer.after(sequence, limit);
+        final ExecutionEvents events = buffer.after(sequence, limit);
+        if (!masking.isSet()) {
+            return events;
+        }
+        return new ExecutionEvents(events.events().stream().map(this::masked).toList(), events.missed());
     }
 
     /** The sequence of the newest event, to read only what comes from now on; {@code 0} if there is none. */
     public long lastSequence() {
         return buffer.lastSequence();
+    }
+
+    /**
+     * The exchanges the flows are working on, the longest running first. The runs that began before the executions were
+     * recorded are not among them.
+     *
+     * @throws IllegalStateException if the executions are recorded without exchange snapshots
+     */
+    public List<RunningExchange> runningExchanges() {
+        return exchanges().running().stream()
+            .map(run -> new RunningExchange(ExchangeReading.lineageOf(run.lineage()), run.flowName(), run.attempt(),
+                run.step(), run.startedAt()))
+            .toList();
+    }
+
+    /**
+     * The exchange with that id as it is now, without its payload: the one a flow is working on, or else the last run
+     * that ended on it, if it is still kept.
+     *
+     * @return empty if no run on that exchange is going on or kept.
+     * @throws IllegalStateException if the executions are recorded without exchange snapshots
+     */
+    public Optional<ExchangeSnapshot> inspect(String exchangeId) {
+        Preconditions.notNull(exchangeId, "exchangeId is required and cannot be null");
+        return exchanges().find(exchangeId).map(this::snapshotOf);
+    }
+
+    /**
+     * The payload of the exchange with that id, as readable text, rendered now.
+     *
+     * @return empty if no run on that exchange is going on or kept.
+     * @throws IllegalStateException if the executions are recorded without exchange snapshots
+     */
+    public Optional<RenderedPayload> inspectPayload(String exchangeId) {
+        Preconditions.notNull(exchangeId, "exchangeId is required and cannot be null");
+        return exchanges().find(exchangeId)
+            .map(seen -> masking.payload(renderers.render(seen.run().exchange().getInputPayload())));
     }
 
     /** Tells {@code listener} of the events from now on; nothing if it is already told. */
@@ -122,7 +175,7 @@ public final class ExecutionJournal implements AutoCloseable {
                     return;
                 }
                 try {
-                    listener.onEvent(event);
+                    listener.onEvent(masked(event));
                 } catch (Throwable failure) {
                     // whatever it throws, the listener is told of the following events
                     sysLogger.warn("An execution listener failed on event {}", event.sequence(), failure);
@@ -132,13 +185,53 @@ public final class ExecutionJournal implements AutoCloseable {
         }
     }
 
+    private ExchangeRegistry exchanges() {
+        if (exchanges == null) {
+            throw new IllegalStateException(
+                "The exchanges are not kept: record the executions with withExchangeSnapshots(true)");
+        }
+        return exchanges;
+    }
+
+    private ExchangeSnapshot snapshotOf(ExchangeRegistry.Seen seen) {
+        final ExecutionRun run = seen.run();
+        final ExchangeImpl exchange = run.exchange();
+        return new ExchangeSnapshot(ExchangeReading.lineageOf(run.lineage()), run.flowName(), run.attempt(), run.step(),
+            run.startedAt(), seen.endedAt(),
+            seen.endedAt() == null ? null : ExecutionOutcome.valueOf(run.endedAs().name()),
+            masking.headers(ExchangeReading.headersOf(exchange)),
+            PayloadRenderers.typeOf(exchange.getInputPayload()),
+            masking.idempotencyKey(exchange.getIdempotencyKey()));
+    }
+
+    private ExecutionEvent masked(ExecutionEvent event) {
+        if (!masking.isSet() || event.exceptionMessage() == null) {
+            return event;
+        }
+        return new ExecutionEvent(event.sequence(), event.type(), event.time(), event.flowName(), event.lineage(),
+            event.attempt(), event.outcome(), event.duration(), event.lastStep(), event.exceptionType(),
+            masking.failureText(event.exceptionMessage()));
+    }
+
     private final class Sink implements ExecutionSink {
 
         @Override
+        public void started(ExecutionRun run) {
+            if (exchanges != null) {
+                exchanges.started(run);
+            }
+        }
+
+        @Override
+        public void finished(ExecutionRun run) {
+            if (exchanges != null) {
+                exchanges.finished(run);
+            }
+        }
+
+        @Override
         public void record(ExecutionRecord record) {
-            final Lineage lineage = record.lineage();
-            final ExchangeLineage ids = new ExchangeLineage(lineage.executionId(), lineage.exchangeId(),
-                lineage.parentExchangeId(), lineage.relatedExecutionIds(), lineage.relatedParentExchangeIds());
+            final ExchangeLineage ids = ExchangeReading.lineageOf(record.lineage());
             buffer.add(sequence -> new ExecutionEvent(sequence,
                 record.isStart() ? ExecutionEventType.STARTED : ExecutionEventType.ENDED,
                 record.time(), record.flowName(), ids, record.attempt(),

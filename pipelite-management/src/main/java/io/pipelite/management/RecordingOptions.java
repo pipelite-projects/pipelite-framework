@@ -18,25 +18,46 @@ package io.pipelite.management;
 /**
  * How the executions are recorded.
  *
- * @param capacity how many events are kept, from 1 to {@value #MAX_CAPACITY}: the newer ones take the place of the older
+ * @param capacity          how many events are kept, from 1 to {@value #MAX_CAPACITY}: the newer ones take the place of
+ *                          the older
+ * @param exchangeSnapshots whether the exchanges the flows work on can be read
+ * @param finishedKept      how many of the runs that ended can still be read, from 0 to {@value #MAX_FINISHED}; their
+ *                          exchanges, payload included, stay in memory
  */
-public record RecordingOptions(int capacity) {
+public record RecordingOptions(int capacity, boolean exchangeSnapshots, int finishedKept) {
 
     public static final int DEFAULT_CAPACITY = 10_000;
     public static final int MAX_CAPACITY = 1_000_000;
+    public static final int MAX_FINISHED = 100_000;
 
     public RecordingOptions {
         if (capacity < 1 || capacity > MAX_CAPACITY) {
             throw new IllegalArgumentException("The capacity must be from 1 to " + MAX_CAPACITY + ", not " + capacity);
         }
+        if (finishedKept < 0 || finishedKept > MAX_FINISHED) {
+            throw new IllegalArgumentException(
+                "The finished runs kept must be from 0 to " + MAX_FINISHED + ", not " + finishedKept);
+        }
+        if (finishedKept > 0 && !exchangeSnapshots) {
+            throw new IllegalArgumentException("Finished runs are kept to read their exchanges: ask for them with "
+                + "withExchangeSnapshots(true)");
+        }
     }
 
     public static RecordingOptions defaults() {
-        return new RecordingOptions(DEFAULT_CAPACITY);
+        return new RecordingOptions(DEFAULT_CAPACITY, false, 0);
     }
 
     public RecordingOptions withCapacity(int capacity) {
-        return new RecordingOptions(capacity);
+        return new RecordingOptions(capacity, exchangeSnapshots, finishedKept);
+    }
+
+    public RecordingOptions withExchangeSnapshots(boolean exchangeSnapshots) {
+        return new RecordingOptions(capacity, exchangeSnapshots, finishedKept);
+    }
+
+    public RecordingOptions keepingFinished(int finishedKept) {
+        return new RecordingOptions(capacity, exchangeSnapshots, finishedKept);
     }
 
 }

@@ -89,7 +89,7 @@ public final class PipeliteManagement {
      * methods on dead letters throw {@link UnsupportedOperationException}.
      */
     public boolean canReadDeadLetters() {
-        return new DeadLetterQueueReader(context, renderers()).canRead();
+        return deadLetterQueue().canRead();
     }
 
     /**
@@ -99,7 +99,7 @@ public final class PipeliteManagement {
      * @param size how many entries in a page, from 1 to 1000
      */
     public Page<DeadLetterSummary> findDeadLetters(DeadLetterFilter filter, int page, int size) {
-        return new DeadLetterQueueReader(context, renderers()).find(filter, page, size);
+        return deadLetterQueue().find(filter, page, size);
     }
 
     /**
@@ -107,7 +107,7 @@ public final class PipeliteManagement {
      * The payload itself is not rendered: see {@link #findDeadLetterPayload(String)}.
      */
     public Optional<DeadLetter> findDeadLetter(String id) {
-        return new DeadLetterQueueReader(context, renderers()).findById(id);
+        return deadLetterQueue().findById(id);
     }
 
     /**
@@ -116,7 +116,7 @@ public final class PipeliteManagement {
      * rendered, is given without text and with the reason.
      */
     public Optional<RenderedPayload> findDeadLetterPayload(String id) {
-        return new DeadLetterQueueReader(context, renderers()).findPayload(id);
+        return deadLetterQueue().findPayload(id);
     }
 
     /**
@@ -125,18 +125,29 @@ public final class PipeliteManagement {
      * @return {@code false} if there is no entry with that id
      */
     public boolean removeDeadLetter(String id) {
-        return new DeadLetterQueueReader(context, renderers()).remove(id);
+        return deadLetterQueue().remove(id);
     }
 
     /**
      * Records what the flows do from now on: when a run of a flow on an exchange starts and ends, and how. Until it is
-     * called nothing is recorded and it costs nothing. Asking again with the same options gives the same journal.
+     * called nothing is recorded and it costs nothing. Asking again with the same options gives the same journal. With
+     * {@link RecordingOptions#exchangeSnapshots()} the exchanges the flows work on can be read from it.
      *
      * @throws IllegalStateException if the executions are already recorded with other options
      */
     public ExecutionJournal recordExecutions(RecordingOptions options) {
         Preconditions.notNull(options, "options is required and cannot be null");
-        return ExecutionJournal.of(context.getExecutionProbe(), options);
+        return ExecutionJournal.of(context.getExecutionProbe(), options, masking(), renderers());
+    }
+
+    /**
+     * Has {@code mask} hide data from what is read through any {@code PipeliteManagement} of the context, the dead
+     * letter queue included, in place of the mask set before. It applies to what is read from now on, whenever it
+     * happened. Without a mask everything is given as it is.
+     */
+    public void setExchangeMask(ExchangeMask mask) {
+        Preconditions.notNull(mask, "mask is required and cannot be null");
+        masking().set(mask);
     }
 
     /**
@@ -146,6 +157,14 @@ public final class PipeliteManagement {
     public void addPayloadRenderer(PayloadRenderer renderer) {
         Preconditions.notNull(renderer, "renderer is required and cannot be null");
         renderers().add(renderer);
+    }
+
+    private DeadLetterQueueReader deadLetterQueue() {
+        return new DeadLetterQueueReader(context, renderers(), masking());
+    }
+
+    private Masking masking() {
+        return context.getExtension(Masking.class, Masking::new);
     }
 
     private PayloadRenderers renderers() {

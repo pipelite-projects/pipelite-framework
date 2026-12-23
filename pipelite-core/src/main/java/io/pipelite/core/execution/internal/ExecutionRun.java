@@ -33,24 +33,61 @@ public final class ExecutionRun {
     private final String flowName;
     private final Lineage lineage;
     private final int attempt;
+    private final Instant startedAt;
 
     private RunOutcome outcome = RunOutcome.COMPLETED;
-    private String lastStep;
+    // read by who inspects the run while it goes on
+    private volatile String lastStep;
+    private volatile ExchangeImpl exchange;
     private String exceptionType;
     private String exceptionMessage;
 
-    private ExecutionRun(ExecutionSink sink, String flowName, Lineage lineage, int attempt) {
+    private ExecutionRun(ExecutionSink sink, String flowName, ExchangeImpl exchange, int attempt) {
         this.sink = sink;
         this.flowName = flowName;
-        this.lineage = lineage;
+        this.exchange = exchange;
+        this.lineage = Lineage.of(exchange);
         this.attempt = attempt;
+        this.startedAt = Instant.now();
+    }
+
+    public String flowName() {
+        return flowName;
+    }
+
+    public Lineage lineage() {
+        return lineage;
+    }
+
+    public int attempt() {
+        return attempt;
+    }
+
+    public Instant startedAt() {
+        return startedAt;
+    }
+
+    /** The last step reached, {@code null} before the first. */
+    public String step() {
+        return lastStep;
+    }
+
+    /** The exchange as the last step reached received it: each step is given an exchange of its own. */
+    public ExchangeImpl exchange() {
+        return exchange;
+    }
+
+    /** How it ended; it means something once it has. */
+    public RunOutcome endedAs() {
+        return outcome;
     }
 
     static void run(ExecutionSink sink, String flowName, ExchangeImpl exchange, int attempt, Runnable body) {
         final ExecutionRun outer = CURRENT.get();
-        final ExecutionRun run = new ExecutionRun(sink, flowName, Lineage.of(exchange), attempt);
-        final long startedAt = System.nanoTime();
-        ExecutionProbe.report(sink, new ExecutionRecord(Instant.now(), flowName, run.lineage, attempt, null, null,
+        final ExecutionRun run = new ExecutionRun(sink, flowName, exchange, attempt);
+        final long startedNanos = System.nanoTime();
+        sink.started(run);
+        ExecutionProbe.report(sink, new ExecutionRecord(run.startedAt, flowName, run.lineage, attempt, null, null,
             null, null, null));
         CURRENT.set(run);
         try {
@@ -64,8 +101,10 @@ public final class ExecutionRun {
             } else {
                 CURRENT.remove();
             }
+            sink.finished(run);
             ExecutionProbe.report(sink, new ExecutionRecord(Instant.now(), flowName, run.lineage, attempt, run.outcome,
-                Duration.ofNanos(System.nanoTime() - startedAt), run.lastStep, run.exceptionType, run.exceptionMessage));
+                Duration.ofNanos(System.nanoTime() - startedNanos), run.lastStep, run.exceptionType,
+                run.exceptionMessage));
         }
     }
 
@@ -82,10 +121,11 @@ public final class ExecutionRun {
         run(current.sink, current.flowName, exchange, 1, body);
     }
 
-    public static void stepReached(String step) {
+    public static void stepReached(String step, ExchangeImpl exchange) {
         final ExecutionRun run = CURRENT.get();
         if (run != null) {
             run.lastStep = step;
+            run.exchange = exchange;
         }
     }
 

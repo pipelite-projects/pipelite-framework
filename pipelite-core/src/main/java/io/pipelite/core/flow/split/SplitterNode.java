@@ -108,7 +108,7 @@ class SplitterNode extends AbstractFlowNode implements PipeliteContextAware {
             position++;
             postProcessExchange(child);
             ExecutionRun.child(child, () -> {
-                stepReached();
+                stepReached(child);
                 next.process(exchangeFactory.nextExchange(child));
             });
         }

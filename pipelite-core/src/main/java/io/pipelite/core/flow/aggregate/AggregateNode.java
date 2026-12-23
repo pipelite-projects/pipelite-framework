@@ -399,7 +399,7 @@ class AggregateNode extends AbstractFlowNode implements PipeliteContextAware, Sp
     /** What the group releases is another exchange: it has a run of its own (issue #194). */
     private void goOnWith(ExchangeImpl released) {
         ExecutionRun.child(released, () -> {
-            stepReached();
+            stepReached(released);
             next.process(exchangeFactory.nextExchange(released));
         });
     }
@@ -431,7 +431,7 @@ class AggregateNode extends AbstractFlowNode implements PipeliteContextAware, Sp
         }
         final ExchangeImpl released = buildReleased(null, closed.key(), closed.contributions(), closed.expected(), closed.createdAt(), true, null);
         dispatcher.dispatch(getFlowName(), released, resumed -> {
-            stepReached();
+            stepReached(resumed);
             postProcessExchange(resumed);
             if (next != null) {
                 next.process(exchangeFactory.nextExchange(resumed));
