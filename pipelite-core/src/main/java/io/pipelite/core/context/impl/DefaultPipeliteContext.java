@@ -100,6 +100,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import io.pipelite.core.flow.control.internal.FlowControl;
 import io.pipelite.core.flow.control.internal.RunState;
+import io.pipelite.core.flow.control.internal.Suspendable;
 
 public class DefaultPipeliteContext implements ConfigurablePipeliteContext, InternalPipeliteContext {
 
@@ -840,6 +841,9 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
             sysLogger.info("Recovering {} unacknowledged durable-inbox entr{} for flow '{}'",
                 pending.size(), pending.size() == 1 ? "y" : "ies", flowName);
         }
+        // Nothing takes from the queue yet, the consumers start after this: with more pending entries than the queue
+        // holds, waiting for room would wait forever.
+        openPressureGate(flow, true);
         for (InboxEntry entry : pending) {
             // Isolated per entry (issue #70 follow-up): a payload that fails to deserialize -
             // typically because its class shape changed between the run that wrote it and this
@@ -861,6 +865,13 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
             // forever.
             exchange.setProperty(IOKeys.DURABLE_INBOX_RESUPPLIED_ENTRY_ID_PROPERTY_NAME, entry.getId());
             flow.supply(exchange);
+        }
+        openPressureGate(flow, false);
+    }
+
+    private static void openPressureGate(Flow flow, boolean open) {
+        if (flow.isConsumerOfType(Suspendable.class)) {
+            flow.getConsumerAs(Suspendable.class).openPressureGate(open);
         }
     }
 
