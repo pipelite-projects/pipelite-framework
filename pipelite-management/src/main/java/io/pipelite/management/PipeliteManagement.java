@@ -24,6 +24,7 @@ import java.util.Collection;
 import java.util.Optional;
 import io.pipelite.core.flow.execution.deadletter.DeadLetterFilter;
 import io.pipelite.core.flow.execution.deadletter.DeadLetterResubmitter;
+import io.pipelite.dsl.Exchange;
 
 /**
  * What a management tool reads from the context of a running application. It is kept apart from {@link
@@ -146,6 +147,25 @@ public final class PipeliteManagement {
     public Optional<String> resubmitDeadLetter(String id) {
         Preconditions.notNull(id, "id is required and cannot be null");
         return context.getExtension(DeadLetterResubmitter.class, () -> new DeadLetterResubmitter(context)).resubmit(id);
+    }
+
+    /**
+     * Gives the flow named {@code flowName} an exchange with the payload and the headers of {@code exchange}, as if its
+     * source had received them, whatever the source is: nothing is written to the source system. It goes through the
+     * durable inbox, gets an idempotency key, waits its turn where the flow orders, and what fails is handled as the
+     * flow handles it. The exchange given is not changed: each call starts a new execution.
+     * <p>
+     * It returns once the flow has taken the exchange in, which waits when the queue of the flow is full. A source that
+     * polls, such as {@code file://} or {@code time://}, runs it at its next poll.
+     *
+     * @return the ids of the exchange in the flow
+     * @throws IllegalArgumentException if there is no flow with that name
+     * @throws IllegalStateException    if the context has not started
+     */
+    public ExchangeLineage submitExchange(String flowName, Exchange exchange) {
+        Preconditions.notNull(flowName, "flowName is required and cannot be null");
+        Preconditions.notNull(exchange, "exchange is required and cannot be null");
+        return new ExchangeSubmitter(context).submit(flowName, exchange);
     }
 
     /**

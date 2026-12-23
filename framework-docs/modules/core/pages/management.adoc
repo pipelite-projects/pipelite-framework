@@ -320,6 +320,31 @@ If one throws, the payload is not shown.
 then.
 * A renderer, like the getters Jackson calls, works on the object the application holds: it must not change it.
 
+== Submitting an exchange
+
+A flow can be given an exchange by its name, to try it or to send it a message by hand, whatever its source is:
+
+[source,java]
+----
+Exchange order = context.createExchange(payload);
+order.putHeader("tenant", "acme");
+
+ExchangeLineage ids = management.submitExchange("orders", order);
+----
+
+The flow gets the payload and the headers as if its source had received them, and nothing is written to the source
+system: no message to a topic, no file. The exchange goes through the durable inbox, gets an idempotency key, from a
+header if the source declares one, waits its turn where the source orders, and what fails is handled as the flow handles
+it. The `ids` are those of the <<_following_an_execution,execution>> that begins, to follow it in the events.
+
+* The payload is an object of the class the flow expects: there is no conversion from text or JSON.
+* The headers are kept as given: what a source leaves out of the headers it receives is not applied.
+* The call returns once the flow has taken the exchange in. It waits when the queue of the flow is full.
+* A source that polls, such as `file://` or `time://`, runs it at its next poll.
+* `IllegalArgumentException` if there is no flow with that name, `IllegalStateException` if the context has not
+started. An exception also if the flow cannot take the exchange in, for instance a payload the durable inbox cannot
+write.
+
 == The dead letter queue
 
 What went to the built-in xref:error-handling.adoc#_dead_letter_queue[dead letter queue] can be listed, read,
