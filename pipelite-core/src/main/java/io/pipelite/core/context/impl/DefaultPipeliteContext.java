@@ -95,6 +95,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import io.pipelite.core.execution.internal.ExecutionProbe;
+import io.pipelite.core.concurrent.internal.CountingRejectionHandler;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 
 public class DefaultPipeliteContext implements ConfigurablePipeliteContext, InternalPipeliteContext {
 
@@ -339,8 +342,10 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
             // so its threads get a stable per-pool ordinal ("pipelite-pool-1", "pipelite-pool-2",
             // ...) rather than any single flow's name — EventDrivenConsumerService transiently
             // tags a pool thread's name with whichever flow it's currently executing for.
-            sourceWorkerPool = Executors.newFixedThreadPool(maxSourceWorkerPoolSize,
-                new DefaultThreadFactory(SOURCE_WORKER_POOL_THREAD_ROLE));
+            // as Executors.newFixedThreadPool, counting what it rejects
+            sourceWorkerPool = new ThreadPoolExecutor(maxSourceWorkerPoolSize, maxSourceWorkerPoolSize,
+                0L, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(),
+                new DefaultThreadFactory(SOURCE_WORKER_POOL_THREAD_ROLE), new CountingRejectionHandler());
         }
         return sourceWorkerPool;
     }

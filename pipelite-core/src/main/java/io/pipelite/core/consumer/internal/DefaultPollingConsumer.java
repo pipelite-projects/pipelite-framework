@@ -31,7 +31,8 @@ import io.pipelite.core.exchange.internal.Lineage;
 import java.util.UUID;
 import io.pipelite.core.execution.internal.ExecutionProbe;
 
-public non-sealed class DefaultPollingConsumer extends AbstractConsumer implements PollingConsumer, DurableInboxAware, IdempotencyKeyAware {
+public non-sealed class DefaultPollingConsumer extends AbstractConsumer implements PollingConsumer, DurableInboxAware, IdempotencyKeyAware,
+    QueuedConsumer {
 
     /**
      * Independent of the queue's own JDK capacity (which defaults to {@code Integer.MAX_VALUE} —
@@ -75,6 +76,21 @@ public non-sealed class DefaultPollingConsumer extends AbstractConsumer implemen
         super(endpoint);
         queue = new LinkedBlockingDeque<>(queueSize);
         pressureGate = QueuePressureGate.withDefaultHysteresis(DEFAULT_PRESSURE_HIGH_WATERMARK);
+    }
+
+    @Override
+    public int queuedExchanges() {
+        return queue.size();
+    }
+
+    @Override
+    public int queueCapacity() {
+        return pressureGate.getHighWatermark();
+    }
+
+    @Override
+    public boolean isBackPressured() {
+        return pressureGate.isPressured();
     }
 
     @Override

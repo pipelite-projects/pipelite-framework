@@ -55,6 +55,7 @@ import io.pipelite.core.flow.execution.inbox.NoOpDurableInbox;
 
 import java.util.Iterator;
 import java.util.Objects;
+import io.pipelite.spi.endpoint.StatusReporting;
 
 public class FlowFactory {
 
@@ -98,7 +99,7 @@ public class FlowFactory {
         /*
          * Create consumer
          */
-        final Consumer consumer = createConsumer(sourceEndpoint, sourceDefinition);
+        final Consumer consumer = createConsumer(flowName, sourceEndpoint, sourceDefinition);
         final String consumerTag = LogUtils.formatTag(flowName, sourceDefinition.getFormattedUrl());
         consumer.setFlowName(flowName);
         consumer.setSourceEndpointResource(sourceEndpointURL.getResource());
@@ -154,6 +155,7 @@ public class FlowFactory {
             // The adapter's Producer knows nothing of flows: it is wrapped in the node that ends the chain.
             final Producer adapterProducer = toEndpoint.createProducer();
             producerRegistrar.accept(adapterProducer);
+            reportStatusOf(flowName, true, adapterProducer);
             final HeaderSelection sinkHeaders = new HeaderSelection(endpointFactory.headerPropagationOf(toEndpoint));
             final ProducerNode producer = new ProducerNode(adapterProducer, sinkHeaders);
 
@@ -199,12 +201,19 @@ public class FlowFactory {
      * framework's own consumer; the endpoints of the framework itself (the queue, the retry channel)
      * provide their consumer directly.
      */
-    private Consumer createConsumer(Endpoint sourceEndpoint, SourceDefinition sourceDefinition) {
+    private Consumer createConsumer(String flowName, Endpoint sourceEndpoint, SourceDefinition sourceDefinition) {
         if (sourceEndpoint instanceof ConsumerEndpoint) {
             return ((ConsumerEndpoint) sourceEndpoint).createConsumer();
         }
         final Source source = sourceEndpoint.createSource();
+        reportStatusOf(flowName, false, source);
         return SourceConsumers.wrap(source, sourceEndpoint, roleOf(sourceDefinition));
+    }
+
+    private void reportStatusOf(String flowName, boolean sink, Object endpoint) {
+        if (endpoint instanceof StatusReporting reporting) {
+            context.getExtension(ReportingEndpoints.class, ReportingEndpoints::new).add(flowName, sink, reporting);
+        }
     }
 
     /** Names the threads of a source after its protocol: kafka, time, file... */
