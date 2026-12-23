@@ -73,6 +73,12 @@ public interface InternalPipeliteContext extends PipeliteContext {
 
     ExchangeFactory getExchangeFactory();
 
+    /**
+     * What a management tool keeps on the context it manages: the one instance of {@code type}, made by
+     * {@code created} the first time it is asked for.
+     */
+    <T> T getExtension(Class<T> type, java.util.function.Supplier<? extends T> created);
+
     /** Where the runs of the flows are reported, when a management tool asks for them (issue #194). */
     io.pipelite.core.execution.internal.ExecutionProbe getExecutionProbe();
 

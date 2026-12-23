@@ -181,6 +181,7 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
     private boolean aggregateMaintenanceRegistered = false;
     private final BarrierCoordinator barrierCoordinator;
     private final ExecutionProbe executionProbe = new ExecutionProbe();
+    private final java.util.Map<Class<?>, Object> extensions = new java.util.concurrent.ConcurrentHashMap<>();
     private Duration barrierScanPeriod = DEFAULT_BARRIER_SCAN_PERIOD;
     private boolean barrierMaintenanceRegistered = false;
 
@@ -424,6 +425,11 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
     @Override
     public BarrierRepository getBarrierRepository() {
         return barrierRepository;
+    }
+
+    @Override
+    public <T> T getExtension(Class<T> type, java.util.function.Supplier<? extends T> created) {
+        return type.cast(extensions.computeIfAbsent(type, absent -> created.get()));
     }
 
     @Override

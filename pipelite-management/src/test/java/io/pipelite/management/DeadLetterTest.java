@@ -33,6 +33,7 @@ import org.junit.rules.TemporaryFolder;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.Optional;
 
 public class DeadLetterTest {
 
@@ -77,7 +78,11 @@ public class DeadLetterTest {
 
         final DeadLetter deadLetter = subject.findDeadLetter(summary.id()).orElseThrow();
         Assert.assertEquals(summary, deadLetter.summary());
-        Assert.assertEquals("order-1", deadLetter.payload());
+        Assert.assertEquals(new RenderedPayload("java.lang.String", "text/plain", "order-1", null), deadLetter.payload());
+
+        PipeliteManagement.of(context).addPayloadRenderer(payload -> Optional.of(new PayloadText("text/csv", "order;1")));
+        Assert.assertEquals("order;1",
+            PipeliteManagement.of(context).findDeadLetter(deadLetter.summary().id()).orElseThrow().payload().text());
         Assert.assertEquals("acme", deadLetter.headers().get("tenant"));
         Assert.assertNotNull(deadLetter.idempotencyKey());
         Assert.assertNotNull(deadLetter.lineage().executionId());

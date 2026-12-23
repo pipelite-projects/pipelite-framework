@@ -42,9 +42,11 @@ final class DeadLetterQueueReader {
     private static final Logger SYS_LOGGER = LoggerFactory.getLogger(DeadLetterQueueReader.class);
 
     private final InternalPipeliteContext context;
+    private final PayloadRenderers renderers;
 
-    DeadLetterQueueReader(InternalPipeliteContext context) {
+    DeadLetterQueueReader(InternalPipeliteContext context, PayloadRenderers renderers) {
         this.context = context;
+        this.renderers = renderers;
     }
 
     boolean canRead() {
@@ -70,7 +72,7 @@ final class DeadLetterQueueReader {
     }
 
     Optional<DeadLetter> findById(String id) {
-        return repository().findById(id).map(DeadLetterQueueReader::detailOf);
+        return repository().findById(id).map(this::detailOf);
     }
 
     boolean remove(String id) {
@@ -97,7 +99,7 @@ final class DeadLetterQueueReader {
             entry.getExceptionMessage());
     }
 
-    private static DeadLetter detailOf(DeadLetteredExchange entry) {
+    private DeadLetter detailOf(DeadLetteredExchange entry) {
         if (entry.getExchangeData() == null) {
             return unreadable(entry, "The entry has no exchange data");
         }
@@ -105,7 +107,7 @@ final class DeadLetterQueueReader {
             final ExchangeImpl exchange = new ByteArrayToObjectConverter()
                 .convert(BaseEncoding.base64().decode(entry.getExchangeData()), ExchangeImpl.class);
             return new DeadLetter(summaryOf(entry), entry.getStackTrace(), headersOf(exchange),
-                exchange.getInputPayload(), exchange.getIdempotencyKey(), lineageOf(exchange), null);
+                renderers.render(exchange.getInputPayload()), exchange.getIdempotencyKey(), lineageOf(exchange), null);
         } catch (RuntimeException | LinkageError failure) {
             // a class of the payload that is no more there, or has changed: the rest of the entry is still of use
             return unreadable(entry, rootCauseOf(failure).toString());
