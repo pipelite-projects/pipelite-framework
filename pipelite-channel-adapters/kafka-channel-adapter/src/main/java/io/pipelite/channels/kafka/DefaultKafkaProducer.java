@@ -35,6 +35,8 @@ import java.util.Map;
 import io.pipelite.spi.endpoint.EndpointStatus;
 import io.pipelite.spi.endpoint.StatusReporting;
 import org.apache.kafka.clients.producer.RecordMetadata;
+import org.apache.kafka.common.KafkaException;
+import org.apache.kafka.common.errors.InterruptException;
 import org.apache.kafka.common.errors.RecordTooLargeException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
@@ -69,7 +71,7 @@ public class DefaultKafkaProducer implements Producer, StatusReporting {
 
     /**
      * Sends the record with the headers the flow chose to hand over: the headers of a Kafka record are bytes, and these
-     * are written as UTF-8 text.
+     * are written as UTF-8 text. It returns once the record is delivered, and throws if it is not.
      */
     @Override
     public void produce(Exchange exchange, Map<String, String> headers) {
@@ -93,11 +95,12 @@ public class DefaultKafkaProducer implements Producer, StatusReporting {
         return status;
     }
 
-    /** What became of a record, once flushed. It only changes the status: a failed send is not reported further. */
+    /**
+     * Reads what became of a record, once flushed, and sets the status by it. A send that failed is thrown, so that it
+     * is a failure of the step: with the exception of the Kafka client, as {@code send} itself throws for the failures
+     * it sees at once.
+     */
     private void observe(Future<RecordMetadata> sent) {
-        if (sent == null || !sent.isDone()) {
-            return;
-        }
         try {
             sent.get();
             status = status.asUp();
@@ -107,8 +110,13 @@ public class DefaultKafkaProducer implements Producer, StatusReporting {
             if (!(cause instanceof RecordTooLargeException)) {
                 status = status.asDown(cause.getClass().getSimpleName() + ": " + cause.getMessage());
             }
+            if (cause instanceof RuntimeException failure) {
+                throw failure;
+            }
+            throw new KafkaException(cause);
         } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
+            // nothing says the record was delivered; this exception keeps the thread interrupted
+            throw new InterruptException(interrupted);
         }
     }
 

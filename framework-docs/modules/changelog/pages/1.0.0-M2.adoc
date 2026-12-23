@@ -53,6 +53,10 @@ entries already in the built-in queue are still read: their time is taken as one
 * *A flow cannot read from a sink-only channel.* `fromSource("slf4j://...")` used to start and then
 receive nothing; it now fails when the context starts.
 * *HTTP:* a request whose exchange cannot be accepted is answered with `500`.
+* *Kafka:* a record that is not delivered fails the step. A `kafka://` sink used to ignore the outcome of the send,
+so a record refused by the broker or timed out counted as delivered. Now the flow's error handling applies to it
+(retry, dead letter), and `supplyExchange` to a `kafka://` URL throws the exception of the Kafka client. See
+xref:channel-adapters:kafka.adoc#_usage_as_sink_producer[Kafka].
 
 == Channel adapter authors
 
