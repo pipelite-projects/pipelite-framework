@@ -26,8 +26,6 @@ import io.pipelite.core.flow.execution.deadletter.DeadLetterQueueRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,9 +42,12 @@ final class DeadLetterQueueReader {
     private final InternalPipeliteContext context;
     private final PayloadRenderers renderers;
 
-    DeadLetterQueueReader(InternalPipeliteContext context, PayloadRenderers renderers) {
+    private final Masking masking;
+
+    DeadLetterQueueReader(InternalPipeliteContext context, PayloadRenderers renderers, Masking masking) {
         this.context = context;
         this.renderers = renderers;
+        this.masking = masking;
     }
 
     boolean canRead() {
@@ -66,7 +67,7 @@ final class DeadLetterQueueReader {
         final List<DeadLetterSummary> items = offset > Integer.MAX_VALUE
             ? List.of()
             : repository.find(filter, (int) offset, size).stream()
-                .map(DeadLetterQueueReader::summaryOf)
+                .map(this::summaryOf)
                 .toList();
         return new Page<>(items, page, size, repository.count(filter));
     }
@@ -97,10 +98,10 @@ final class DeadLetterQueueReader {
             repository.getClass().getName(), BrowsableDeadLetterQueueRepository.class.getSimpleName()));
     }
 
-    private static DeadLetterSummary summaryOf(DeadLetteredExchange entry) {
+    private DeadLetterSummary summaryOf(DeadLetteredExchange entry) {
         return new DeadLetterSummary(entry.getId(), entry.getCreationTime(), entry.getFlowName(),
             entry.getSourceEndpointResource(), entry.getFailedProcessor(), entry.getExceptionType(),
-            entry.getExceptionMessage());
+            masking.failureText(entry.getExceptionMessage()));
     }
 
     private DeadLetter detailOf(DeadLetteredExchange entry) {
@@ -109,16 +110,18 @@ final class DeadLetterQueueReader {
         if (exchange == null) {
             return unreadable(entry, readBack.error());
         }
-        return new DeadLetter(summaryOf(entry), entry.getStackTrace(), headersOf(exchange),
-            PayloadRenderers.typeOf(exchange.getInputPayload()), exchange.getIdempotencyKey(), lineageOf(exchange), null);
+        return new DeadLetter(summaryOf(entry), masking.failureText(entry.getStackTrace()),
+            masking.headers(ExchangeReading.headersOf(exchange)),
+            PayloadRenderers.typeOf(exchange.getInputPayload()), masking.idempotencyKey(exchange.getIdempotencyKey()),
+            ExchangeReading.lineageOf(Lineage.of(exchange)), null);
     }
 
     private RenderedPayload payloadOf(DeadLetteredExchange entry) {
         final ReadBack readBack = readBack(entry);
         if (readBack.exchange() == null) {
-            return new RenderedPayload(null, null, null, readBack.error());
+            return new RenderedPayload(null, null, null, masking.failureText(readBack.error()));
         }
-        return renderers.render(readBack.exchange().getInputPayload());
+        return masking.payload(renderers.render(readBack.exchange().getInputPayload()));
     }
 
     private static ReadBack readBack(DeadLetteredExchange entry) {
@@ -138,23 +141,9 @@ final class DeadLetterQueueReader {
     private record ReadBack(ExchangeImpl exchange, String error) {
     }
 
-    // the headers of an exchange are a map that can be changed, what is given out is not
-    private static Map<String, Object> headersOf(ExchangeImpl exchange) {
-        final Map<String, Object> headers = new LinkedHashMap<>();
-        if (exchange.getHeaders() instanceof Map<?, ?> values) {
-            values.forEach((name, value) -> headers.put(String.valueOf(name), value));
-        }
-        return Collections.unmodifiableMap(headers);
-    }
-
-    private static ExchangeLineage lineageOf(ExchangeImpl exchange) {
-        final Lineage lineage = Lineage.of(exchange);
-        return new ExchangeLineage(lineage.executionId(), lineage.exchangeId(), lineage.parentExchangeId(),
-            lineage.relatedExecutionIds(), lineage.relatedParentExchangeIds());
-    }
-
-    private static DeadLetter unreadable(DeadLetteredExchange entry, String why) {
-        return new DeadLetter(summaryOf(entry), entry.getStackTrace(), Map.of(), null, null, null, why);
+    private DeadLetter unreadable(DeadLetteredExchange entry, String why) {
+        return new DeadLetter(summaryOf(entry), masking.failureText(entry.getStackTrace()), Map.of(), null, null, null,
+            masking.failureText(why));
     }
 
     private static Throwable rootCauseOf(Throwable failure) {

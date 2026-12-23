@@ -161,8 +161,8 @@ journal.addListener(event -> System.out.println(event.flowName() + " " + event.o
 
 Each time a flow runs on an exchange there is a `STARTED` event and an `ENDED` one. They carry the flow, the lineage
 and the attempt (1 the first time, then 2 and so on for the retries); the end adds the outcome, the duration, the last
-step reached and, after a failure, the class and the message of the exception. The message of an exception is as it is:
-decide who can see it.
+step reached and, after a failure, the class and the message of the exception. The message of an exception can quote the
+data of the exchange: see <<_hiding_data>>.
 
 [cols="1,3"]
 |===
@@ -201,19 +201,87 @@ java -jar pipelite-benchmarks/target/benchmarks.jar -prof gc
 
 Memory allocated, on Java 21:
 
-[cols="2,1,1,1"]
+[cols="2,1,1,1,1"]
 |===
-| |Without this feature |Not recording |Recording
+| |Without this feature |Not recording |Recording |Recording, with exchange snapshots
 
-|One exchange per message |21.3 KB |21.2 KB |21.8 KB
-|One element of a `split` |5.74 KB |5.76 KB |6.20 KB
+|One exchange per message |21.3 KB |21.2 KB |21.7 KB |21.8 KB
+|One element of a `split` |5.74 KB |5.76 KB |6.21 KB |6.30 KB
 |===
 
-Recording allocates about 500 bytes more for each run, for its two events.
+Recording allocates about 450 bytes more for each run, for its two events, and <<_reading_the_exchanges,exchange
+snapshots>> about 100 more. The finished runs that are kept are memory held, not allocated: what they weigh depends on
+their exchanges.
 
 No figure is given for the time: on the machine used, each start of the JVM settled on one of two speeds (about 12 or
 20 microseconds per message), also without this feature, and the runs made are too few to tell what recording adds.
 To measure it on your machine, run many forks (`-f 20`) with nothing else running.
+
+== Reading the exchanges
+
+The exchanges the flows are working on can be read, and the last ones that ended, when the recording asks for it:
+
+[source,java]
+----
+ExecutionJournal journal = management.recordExecutions(RecordingOptions.defaults()
+    .withExchangeSnapshots(true)
+    .keepingFinished(100));                                   // 0 by default: only the running ones
+
+for (RunningExchange running : journal.runningExchanges()) {  // the longest running first
+    String id = running.lineage().exchangeId();
+    journal.inspect(id).ifPresent(exchange -> System.out.println(exchange.step() + " " + exchange.headers()));
+    journal.inspectPayload(id).ifPresent(payload -> System.out.println(payload.text()));
+}
+----
+
+`runningExchanges()` says which flow is working on which exchange, at which step and since when. `inspect` adds the
+headers, the class of the payload and the idempotency key and, for a run that ended, when and how. The
+<<_payloads,payload>> is asked for on its own, with `inspectPayload`. The id is the one of the
+<<_execution_events,events>>.
+
+* What is read is the exchange as the step it is at, or the last one it reached, received it, with the changes made to
+it since. Each step is given an exchange of its own, so what an earlier step received is not kept.
+* Nothing is copied until it is asked for. A running exchange is read while its step works on it: what is read is not
+a consistent picture, and a payload that is being changed may not be rendered. An object changed after its run ended is
+shown as it is now.
+* An exchange is found while a run on it is going on, or among the last runs that ended: the events of a run that is no
+longer kept are still there, its exchange is not. With `keepingFinished(0)`, an exchange that ends between two calls is
+not found by the second.
+* `keepingFinished(n)` keeps the exchanges themselves, payload included, in memory: up to 100000.
+* While a `split` works, both the exchange that is split and the element are running.
+* The properties of an exchange are internal to the framework and are not given.
+
+== Hiding data
+
+What is read from an application can be data that must not leave it. A mask says what is given instead:
+
+[source,java]
+----
+management.setExchangeMask(new ExchangeMask() {
+    @Override
+    public Object header(String name, Object value) {
+        return name.equalsIgnoreCase("Authorization") ? "***" : value;
+    }
+
+    @Override
+    public String payload(RenderedPayload payload) {
+        return CARD_NUMBER.matcher(payload.text()).replaceAll("****");
+    }
+
+    @Override
+    public String failureText(String text) {
+        return CARD_NUMBER.matcher(text).replaceAll("****");
+    }
+});
+----
+
+* `header` is given each header, and the idempotency key as the header `X-Idempotency-Key`. `payload` is given the
+<<_payloads,rendered text>>, and returns `null` not to give it at all. `failureText` is given the messages and the
+stack traces of the failures. What is not overridden is given as it is.
+* It applies to the exchanges, the events and listeners, and the dead letter queue: whatever is read after it is set,
+whenever it happened. The events and the dead letter entries themselves are not changed.
+* If a method throws, `***` is given in place of what it was asked about.
+* There is no mask by default. It does not cover the logs of the application.
 
 == Payloads
 
@@ -272,8 +340,8 @@ if (management.canReadDeadLetters()) {
 * The entries come newest first. A `DeadLetterFilter` takes the flow, the failed step and the class of the exception,
 each an exact value or `null` for any. Pages are numbered from 0 and hold up to 1000 entries.
 * A `DeadLetterSummary` says when and where the exchange failed and with which exception. A `DeadLetter` adds the stack
-trace, the headers, the class of the payload, the idempotency key and the <<_following_an_execution,lineage>>, with
-nothing hidden: decide who can see them.
+trace, the headers, the class of the payload, the idempotency key and the <<_following_an_execution,lineage>>. Decide
+who can see them, and <<_hiding_data,hide>> what must not be seen.
 * The <<_payloads,payload>> is asked for on its own, with `findDeadLetterPayload`: it is rendered, and the getters of
 the object are called, only then.
 * If the exchange cannot be read back, for instance because the class of its payload is no more there,

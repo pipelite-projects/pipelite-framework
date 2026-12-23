@@ -251,7 +251,7 @@ public final class BarrierCoordinator {
                 ? kept -> node.fail(kept, waiter.failedBy())
                 : node::proceed;
             final Consumer<ExchangeImpl> ending = resumed -> {
-                ExecutionRun.stepReached(waiter.nodeName());
+                ExecutionRun.stepReached(waiter.nodeName(), resumed);
                 action.accept(resumed);
                 final Runnable end = endOf(ExecutionTracker.of(resumed));
                 if (end != null) {
