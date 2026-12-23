@@ -29,11 +29,15 @@ final class PayloadRenderers {
         added.add(renderer);
     }
 
+    static String typeOf(Object payload) {
+        return payload == null ? null : payload.getClass().getTypeName();
+    }
+
     RenderedPayload render(Object payload) {
         if (payload == null) {
             return new RenderedPayload(null, BuiltInPayloadRendering.JSON, "null", null);
         }
-        final String javaType = payload.getClass().getName();
+        final String javaType = typeOf(payload);
         try {
             for (PayloadRenderer renderer : added) {
                 final Optional<PayloadText> rendered = renderer.render(payload);

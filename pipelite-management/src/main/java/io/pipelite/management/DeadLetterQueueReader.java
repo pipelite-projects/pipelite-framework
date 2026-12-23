@@ -75,6 +75,10 @@ final class DeadLetterQueueReader {
         return repository().findById(id).map(this::detailOf);
     }
 
+    Optional<RenderedPayload> findPayload(String id) {
+        return repository().findById(id).map(this::payloadOf);
+    }
+
     boolean remove(String id) {
         final boolean removed = repository().remove(id);
         if (removed) {
@@ -100,18 +104,38 @@ final class DeadLetterQueueReader {
     }
 
     private DeadLetter detailOf(DeadLetteredExchange entry) {
+        final ReadBack readBack = readBack(entry);
+        final ExchangeImpl exchange = readBack.exchange();
+        if (exchange == null) {
+            return unreadable(entry, readBack.error());
+        }
+        return new DeadLetter(summaryOf(entry), entry.getStackTrace(), headersOf(exchange),
+            PayloadRenderers.typeOf(exchange.getInputPayload()), exchange.getIdempotencyKey(), lineageOf(exchange), null);
+    }
+
+    private RenderedPayload payloadOf(DeadLetteredExchange entry) {
+        final ReadBack readBack = readBack(entry);
+        if (readBack.exchange() == null) {
+            return new RenderedPayload(null, null, null, readBack.error());
+        }
+        return renderers.render(readBack.exchange().getInputPayload());
+    }
+
+    private static ReadBack readBack(DeadLetteredExchange entry) {
         if (entry.getExchangeData() == null) {
-            return unreadable(entry, "The entry has no exchange data");
+            return new ReadBack(null, "The entry has no exchange data");
         }
         try {
-            final ExchangeImpl exchange = new ByteArrayToObjectConverter()
-                .convert(BaseEncoding.base64().decode(entry.getExchangeData()), ExchangeImpl.class);
-            return new DeadLetter(summaryOf(entry), entry.getStackTrace(), headersOf(exchange),
-                renderers.render(exchange.getInputPayload()), exchange.getIdempotencyKey(), lineageOf(exchange), null);
+            return new ReadBack(new ByteArrayToObjectConverter()
+                .convert(BaseEncoding.base64().decode(entry.getExchangeData()), ExchangeImpl.class), null);
         } catch (RuntimeException | LinkageError failure) {
             // a class of the payload that is no more there, or has changed: the rest of the entry is still of use
-            return unreadable(entry, rootCauseOf(failure).toString());
+            return new ReadBack(null, rootCauseOf(failure).toString());
         }
+    }
+
+    /** The exchange of an entry, or why it could not be read back. */
+    private record ReadBack(ExchangeImpl exchange, String error) {
     }
 
     // the headers of an exchange are a map that can be changed, what is given out is not

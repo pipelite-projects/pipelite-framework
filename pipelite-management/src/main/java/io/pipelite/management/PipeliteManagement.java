@@ -102,9 +102,21 @@ public final class PipeliteManagement {
         return new DeadLetterQueueReader(context, renderers()).find(filter, page, size);
     }
 
-    /** The entry with that id, with the headers and the payload of its exchange; empty if there is none. */
+    /**
+     * The entry with that id, with the headers of its exchange and the class of its payload; empty if there is none.
+     * The payload itself is not rendered: see {@link #findDeadLetterPayload(String)}.
+     */
     public Optional<DeadLetter> findDeadLetter(String id) {
         return new DeadLetterQueueReader(context, renderers()).findById(id);
+    }
+
+    /**
+     * The payload of the entry with that id, as readable text; empty if there is no such entry. It is rendered when
+     * asked, which calls the getters of the object. An entry that cannot be read back, or a payload that cannot be
+     * rendered, is given without text and with the reason.
+     */
+    public Optional<RenderedPayload> findDeadLetterPayload(String id) {
+        return new DeadLetterQueueReader(context, renderers()).findPayload(id);
     }
 
     /**
