@@ -60,12 +60,19 @@ public abstract class AbstractFlowNode implements FlowNode {
         }
     }
 
+    /** Whether taking an exchange is a step of the flow: not for a consumer, which only takes it in. */
+    protected boolean isStep() {
+        return true;
+    }
+
     protected void preProcessExchange(ExchangeImpl exchange){
 
         Preconditions.notNull(flowName, "flowName is required and cannot be null");
         Preconditions.notNull(processorName, "processorName is required and cannot be null");
 
-        stepReached(exchange);
+        if (isStep()) {
+            stepReached(exchange);
+        }
         final FlowExecutionContext ctx = new FlowExecutionContext(flowName, sourceEndpointResource, processorName);
         exchangePreProcessors
             .stream()

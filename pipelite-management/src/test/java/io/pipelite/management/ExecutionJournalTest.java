@@ -102,6 +102,28 @@ public class ExecutionJournalTest {
     }
 
     @Test
+    public void theLastStepOfWhatRoutesToAQueueIsTheRouter_notTheSourceItSendsTo() {
+        register(Pipelite.defineFlow("routing")
+            .fromSource("queue://routing")
+            .toRoute(routes -> routes.dynamic()
+                .when("Payload == 'order'").then("queue://billing")
+                .otherwise("queue://billing")
+                .end())
+            .build());
+        register(Pipelite.defineFlow("billing")
+            .fromSource("queue://billing")
+            .process("charge", (exchange, contribution) -> { })
+            .build());
+        final ExecutionJournal journal = record();
+
+        supply("queue://routing", "order");
+
+        final ExecutionEvent router = of(ends(await(journal, 4)), "routing");
+        Assert.assertNotNull(router.lastStep());
+        Assert.assertNotEquals("billing", router.lastStep());
+    }
+
+    @Test
     public void whatAFilterStopsIsFiltered_andAFailureSaysWhereAndWhy() {
         register(Pipelite.defineFlow("filtering")
             .fromSource("queue://filtering")
