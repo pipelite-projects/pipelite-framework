@@ -125,9 +125,12 @@ public class ExchangeInspectionTest {
 
         final List<RunningExchange> running = journal.runningExchanges();
         Assert.assertEquals(2, running.size());
-        Assert.assertEquals("work", running.get(1).step());
-        Assert.assertEquals("line-1",
-            journal.inspectPayload(running.get(1).lineage().exchangeId()).orElseThrow().text());
+        // the run that splits and its first element can start in the same instant: their order says nothing
+        final RunningExchange element = running.stream()
+            .filter(run -> "work".equals(run.step()))
+            .findFirst()
+            .orElseThrow();
+        Assert.assertEquals("line-1", journal.inspectPayload(element.lineage().exchangeId()).orElseThrow().text());
     }
 
     @Test
