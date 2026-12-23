@@ -32,13 +32,20 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import io.pipelite.spi.endpoint.EndpointStatus;
+import io.pipelite.spi.endpoint.StatusReporting;
+import org.apache.kafka.clients.producer.RecordMetadata;
+import org.apache.kafka.common.errors.RecordTooLargeException;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 
-public class DefaultKafkaProducer implements Producer {
+public class DefaultKafkaProducer implements Producer, StatusReporting {
 
     private final KafkaChannelConfiguration configuration;
     private final KafkaProducer<Object,Object> kafkaProducer;
 
     private final String topicName;
+    private volatile EndpointStatus status = EndpointStatus.unknown();
 
     public DefaultKafkaProducer(Endpoint endpoint, KafkaChannelConfiguration configuration) {
         this(endpoint, configuration, new KafkaProducer<>(createKafkaProperties(
@@ -73,11 +80,36 @@ public class DefaultKafkaProducer implements Producer {
                 .tryGetHeaderAs(KafkaConstants.KAFKA_RECORD_KEY_EXCHANGE_HEADER_NAME, Object.class)
                 .orElse(null);
             final ProducerRecord<Object, Object> producerRecord = new ProducerRecord<>(topicName, null, null, recordKey, recordValue, recordHeadersOf(headers));
-            kafkaProducer.send(producerRecord);
+            final Future<RecordMetadata> sent = kafkaProducer.send(producerRecord);
             kafkaProducer.flush();
+            observe(sent);
 
         }
 
+    }
+
+    @Override
+    public EndpointStatus getStatus() {
+        return status;
+    }
+
+    /** What became of a record, once flushed. It only changes the status: a failed send is not reported further. */
+    private void observe(Future<RecordMetadata> sent) {
+        if (sent == null || !sent.isDone()) {
+            return;
+        }
+        try {
+            sent.get();
+            status = status.asUp();
+        } catch (ExecutionException failed) {
+            final Throwable cause = failed.getCause();
+            // a record that is too large says nothing about the endpoint
+            if (!(cause instanceof RecordTooLargeException)) {
+                status = status.asDown(cause.getClass().getSimpleName() + ": " + cause.getMessage());
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private static List<Header> recordHeadersOf(Map<String, String> headers) {

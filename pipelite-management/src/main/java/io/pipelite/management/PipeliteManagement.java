@@ -21,6 +21,7 @@ import io.pipelite.core.context.internal.InternalPipeliteContext;
 import io.pipelite.dsl.definition.FlowDefinition;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import io.pipelite.core.flow.execution.deadletter.DeadLetterFilter;
 import io.pipelite.core.flow.execution.deadletter.DeadLetterResubmitter;
@@ -198,6 +199,29 @@ public final class PipeliteManagement {
      */
     public Optional<RenderedPayload> findInboxEntryPayload(String flowName, String entryId) {
         return inbox().findPayload(flowName, entryId);
+    }
+
+    /**
+     * How busy the thread pools shared by the flows are now. Today there is one, the workers of the sources with a
+     * concurrency greater than one.
+     */
+    public List<PoolStatus> getPoolStatuses() {
+        return new RuntimeStatusReader(context).pools();
+    }
+
+    /**
+     * How full the queue of each flow is now, ordered by flow name. Empty before the context starts.
+     */
+    public List<FlowQueueStatus> getFlowQueueStatuses() {
+        return new RuntimeStatusReader(context).flowQueues(getFlowDefinitions());
+    }
+
+    /**
+     * Whether the endpoints of the flows work, for the sources and sinks whose adapter says it, ordered by flow name.
+     * Empty before the context starts.
+     */
+    public List<FlowEndpointStatus> getEndpointStatuses() {
+        return new RuntimeStatusReader(context).endpoints();
     }
 
     /**

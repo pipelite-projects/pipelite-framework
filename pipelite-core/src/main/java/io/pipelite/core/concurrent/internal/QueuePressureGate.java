@@ -122,6 +122,10 @@ public class QueuePressureGate {
         }
     }
 
+    public int getHighWatermark() {
+        return highWatermark;
+    }
+
     public boolean isPressured() {
         return pressured;
     }
