@@ -20,6 +20,7 @@ import io.pipelite.core.context.ConfigurablePipeliteContext;
 import io.pipelite.core.exchange.internal.DistributedIdentityGeneratorImpl;
 import io.pipelite.core.flow.aggregate.AggregateInMemoryRepository;
 import io.pipelite.core.flow.barrier.BarrierInMemoryRepository;
+import io.pipelite.core.flow.execution.dump.FlowExecutionDumpInMemoryRepository;
 import io.pipelite.core.flow.execution.inbox.SegmentedLogDurableInboxProvider;
 import io.pipelite.dsl.Exchange;
 import io.pipelite.dsl.definition.FlowDefinition;
@@ -35,6 +36,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class StepEventTest {
 
@@ -208,6 +210,27 @@ public class StepEventTest {
             .filter(event -> event.flowName().equals("orders"))
             .map(StepEvent::step)
             .toList());
+    }
+
+    @Test
+    public void aSourceThatPollsIsNotAStep_alsoWhenItsFirstStepIsRetried() {
+        context.setFlowExecutionDumpRepository(new FlowExecutionDumpInMemoryRepository());
+        final AtomicInteger attempts = new AtomicInteger();
+        register(Pipelite.defineFlow("ticks")
+            .fromSource("time://ticks?period=1&timeUnit=HOURS")
+            .process("look", (exchange, contribution) -> {
+                if (attempts.incrementAndGet() == 1) {
+                    throw new IllegalStateException("not yet");
+                }
+            })
+            .withRetry(retry -> retry.maxAttempts(3).onErrorChannel(errors -> errors.toDLQ()))
+            .build());
+        final ExecutionJournal journal = record(RecordingOptions.defaults().withStepEvents(true));
+
+        final List<StepEvent> events = await(journal, 4);
+
+        Assert.assertEquals(List.of("STARTED look null", "ENDED look FAILED",
+            "STARTED look null", "ENDED look COMPLETED"), described(events));
     }
 
     @Test
