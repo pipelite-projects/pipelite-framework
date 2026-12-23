@@ -86,6 +86,48 @@ public final class PipeliteManagement {
             .map(new FlowConfigurationReader(context)::read);
     }
 
+    /** Whether the context is running. */
+    public ContextState getContextState() {
+        return ContextState.valueOf(context.getRunState().name());
+    }
+
+    /**
+     * Whether the flow named {@code flowName} is running. Every flow is {@code STOPPED} while the context is.
+     *
+     * @throws IllegalArgumentException if there is no flow with that name
+     */
+    public FlowState getFlowState(String flowName) {
+        Preconditions.notNull(flowName, "flowName is required and cannot be null");
+        return new FlowSwitch(context).state(flowName);
+    }
+
+    /**
+     * Stops one flow: it takes nothing more in, and the exchanges it is processing finish. The ones in its queue, and
+     * whatever reaches it from other flows, wait for it to be started again: they are in the durable inbox, and its
+     * senders are made to wait when the queue is full. So do its retries and the timeouts of its barriers and
+     * aggregates. It returns without waiting: the state is {@code STOPPING} until the flow has settled. Nothing to do
+     * for a flow that is stopped.
+     *
+     * @throws IllegalArgumentException if there is no flow with that name
+     * @throws IllegalStateException    if the context is not running
+     */
+    public void stopFlow(String flowName) {
+        Preconditions.notNull(flowName, "flowName is required and cannot be null");
+        new FlowSwitch(context).stop(flowName);
+    }
+
+    /**
+     * Starts a flow that was stopped, without waiting: the state is {@code STARTING} until it is running. If its source
+     * cannot be started the flow stays stopped, and the failure is logged. Nothing to do for a flow that is running.
+     *
+     * @throws IllegalArgumentException if there is no flow with that name
+     * @throws IllegalStateException    if the context is not running
+     */
+    public void startFlow(String flowName) {
+        Preconditions.notNull(flowName, "flowName is required and cannot be null");
+        new FlowSwitch(context).start(flowName);
+    }
+
     /**
      * Whether the dead letter queue can be read: the built-in one can, a repository of the application if it implements
      * {@link io.pipelite.core.flow.execution.deadletter.BrowsableDeadLetterQueueRepository}. Where it cannot, the
@@ -161,7 +203,7 @@ public final class PipeliteManagement {
      *
      * @return the ids of the exchange in the flow
      * @throws IllegalArgumentException if there is no flow with that name
-     * @throws IllegalStateException    if the context has not started
+     * @throws IllegalStateException    if the context has not started, or the flow is stopped
      */
     public ExchangeLineage submitExchange(String flowName, Exchange exchange) {
         Preconditions.notNull(flowName, "flowName is required and cannot be null");

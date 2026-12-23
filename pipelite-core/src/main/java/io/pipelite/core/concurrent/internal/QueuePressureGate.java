@@ -49,6 +49,7 @@ public class QueuePressureGate {
     private final Lock lock = new ReentrantLock();
     private final Condition released = lock.newCondition();
     private volatile boolean pressured = false;
+    private boolean open;
 
     public QueuePressureGate(int highWatermark, int lowWatermark) {
         if (lowWatermark < 0) {
@@ -83,6 +84,9 @@ public class QueuePressureGate {
     public void beforeEnqueue(IntSupplier currentSize) throws InterruptedException {
         lock.lock();
         try {
+            if (open) {
+                return;
+            }
             if (!pressured && currentSize.getAsInt() >= highWatermark) {
                 pressured = true;
             }
@@ -96,6 +100,20 @@ public class QueuePressureGate {
                 } else {
                     released.await();
                 }
+            }
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** While open, nobody is made to wait, the ones waiting now included. */
+    public void setOpen(boolean open) {
+        lock.lock();
+        try {
+            this.open = open;
+            if (open) {
+                pressured = false;
+                released.signalAll();
             }
         } finally {
             lock.unlock();

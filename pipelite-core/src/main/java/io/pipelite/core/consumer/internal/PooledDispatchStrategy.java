@@ -90,13 +90,19 @@ final class PooledDispatchStrategy implements DispatchStrategy {
         while (isRunAllowed.getAsBoolean()) {
             try {
                 final EventDrivenConsumer.PriorityExchange taken = consumer.takeNext();
+                if (taken == null) {
+                    return;
+                }
                 if (consumer.isPoisonPill(taken.getExchange())) {
+                    consumer.gate().exit();
                     return;
                 }
                 // A source that orders keeps behind its key the exchange whose key is running (issue #156): it is not
                 // run, and takes no permit, until the one before it has finished.
                 final EventDrivenConsumer.PriorityExchange priorityExchange = consumer.admit(taken);
                 if (priorityExchange == null) {
+                    // it waits behind its key: it is counted in again when it comes back
+                    consumer.gate().exit();
                     continue;
                 }
                 semaphore.acquire();
@@ -114,6 +120,7 @@ final class PooledDispatchStrategy implements DispatchStrategy {
                         }
                     } finally {
                         semaphore.release();
+                        consumer.gate().exit();
                     }
                 });
             } catch (InterruptedException e) {

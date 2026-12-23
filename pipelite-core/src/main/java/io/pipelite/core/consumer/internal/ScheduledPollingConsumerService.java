@@ -93,12 +93,16 @@ public class ScheduledPollingConsumerService extends AbstractService implements 
                 // Bounded, not "drain until empty": a backlog larger than batchSize is simply
                 // finished across further ticks, rather than one tick monopolizing this consumer's
                 // single-threaded executor for however long an unbounded drain would take.
-                for (int i = 0; i < batchSize; i++) {
-                    final ExchangeImpl exchange = pollingConsumer.receive();
-                    if (exchange == null) {
-                        break;
+                for (int i = 0; i < batchSize && enterPoll(); i++) {
+                    try {
+                        final ExchangeImpl exchange = pollingConsumer.receive();
+                        if (exchange == null) {
+                            break;
+                        }
+                        pollingConsumer.process(exchange);
+                    } finally {
+                        exitPoll();
                     }
-                    pollingConsumer.process(exchange);
                 }
             } catch (Throwable t) {
                 // ScheduledExecutorService#scheduleAtFixedRate silently cancels every future
@@ -113,6 +117,14 @@ public class ScheduledPollingConsumerService extends AbstractService implements 
             }
         }, initialDelay, period, timeUnit);
         addScheduledWorker(consumer);
+    }
+
+    /** Whether to take the next exchange now. Whoever answers {@code true} is told when it is done, by {@link #exitPoll}. */
+    protected boolean enterPoll() {
+        return true;
+    }
+
+    protected void exitPoll() {
     }
 
     protected final void addScheduledWorker(ScheduledFuture<?> worker){

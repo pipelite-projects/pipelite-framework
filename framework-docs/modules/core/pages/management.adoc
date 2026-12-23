@@ -34,6 +34,53 @@ for (FlowDefinition flow : management.getFlowDefinitions()) {
 The collection is a read-only copy: it cannot be changed, and a flow registered later does not appear in it. The
 flows the framework builds for itself, such as the one that runs the retries, are not listed.
 
+== Stopping and starting a flow
+
+One flow can be stopped while the rest of the application keeps running, for instance when a system it writes to is
+down:
+
+[source,java]
+----
+management.stopFlow("orders");
+management.getFlowState("orders");   // STOPPING, then STOPPED
+management.startFlow("orders");      // STARTING, then RUNNING
+management.getContextState();        // RUNNING
+----
+
+Both operations return without waiting. A stopped flow takes nothing more in, and the exchanges it is processing finish.
+The rest waits:
+
+[cols="1,3"]
+|===
+|What |While the flow is stopped
+
+|The exchanges in its queue
+|They wait, in the durable inbox.
+
+|What other flows send to it
+|It waits with them. When the queue is full the sender waits, as for a flow that is slow, and a sender that runs on the
+shared workers keeps one busy: stop the flows that send to it too, if it is to be stopped for long.
+
+|Its retries, and the timeouts of its barriers and aggregates
+|They wait, and are run when it starts.
+
+|`submitExchange`
+|Refused with an `IllegalStateException`.
+
+|A Kafka source
+|Its consumer is closed, and leaves its group. A new one reads on from the committed offsets.
+
+|An HTTP source
+|Requests are answered with `500`.
+
+|A source that polls (`file://`, `time://`)
+|It is not polled.
+|===
+
+Stopping the context leaves a stopped flow as it is: what waits in its queue is in the durable inbox, and is processed
+at the next start, where every flow is running again. A source of your own must allow `start` to be called again after
+`stop`.
+
 == The shape of a flow
 
 `getFlowTopology(flowName)` says where a flow reads from, what each of its steps does and where it sends exchanges. It

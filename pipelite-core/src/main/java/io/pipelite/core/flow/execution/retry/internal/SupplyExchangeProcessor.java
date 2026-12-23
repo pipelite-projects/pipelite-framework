@@ -39,6 +39,7 @@ import org.slf4j.LoggerFactory;
 import java.util.Optional;
 import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.LogContext;
+import io.pipelite.core.flow.control.internal.FlowControl;
 
 /**
  * Resumes a failed flow's execution. Prefers resuming directly at the {@code FlowNode} that
@@ -208,11 +209,13 @@ class SupplyExchangeProcessor extends AbstractFlowNode implements PipeliteContex
         if (flow.isConsumerOfType(EventDrivenConsumerService.class)) {
             flow.getConsumerAs(EventDrivenConsumerService.class).dispatchToNode(target, exchange, onComplete);
         } else {
-            try {
-                LogContext.run(flow.getName(), exchange, () -> target.process(exchange));
-            } finally {
-                onComplete.run();
-            }
+            FlowControl.runUnlessStopped(flow, () -> {
+                try {
+                    LogContext.run(flow.getName(), exchange, () -> target.process(exchange));
+                } finally {
+                    onComplete.run();
+                }
+            });
         }
     }
 

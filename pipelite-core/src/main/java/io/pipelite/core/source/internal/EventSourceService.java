@@ -33,6 +33,8 @@ final class EventSourceService extends EventDrivenConsumerService implements Hea
     private final EventSource source;
     private String flowName;
     private volatile HeaderSelection headerSelection = HeaderSelection.none();
+    private volatile Context current;
+    private volatile boolean suspended;
 
     EventSourceService(EventSource source, Endpoint endpoint, String role) {
         super(new EventDrivenConsumer(endpoint), role);
@@ -53,16 +55,55 @@ final class EventSourceService extends EventDrivenConsumerService implements Hea
     @Override
     public void doStart() {
         super.doStart();
-        source.start(new Context());
+        startSource();
     }
 
     @Override
     public void doStop() {
-        source.stop();
+        if (!suspended) {
+            stopSource();
+        }
         super.doStop();
     }
 
+    @Override
+    public void suspendSource() {
+        suspended = true;
+        stopSource();
+    }
+
+    @Override
+    public void resumeSource() {
+        startSource();
+        suspended = false;
+    }
+
+    private void startSource() {
+        final Context context = new Context();
+        current = context;
+        source.start(context);
+    }
+
+    private void stopSource() {
+        final Context context = current;
+        if (context != null) {
+            context.stopping = true;
+        }
+        try {
+            source.stop();
+        } finally {
+            // what the source was handing over while it stopped has been taken: from now on nothing is
+            if (context != null) {
+                context.stopped = true;
+            }
+        }
+    }
+
+    /** One for each time the source is started: what is left of an earlier start cannot hand anything over. */
     private final class Context implements SourceContext {
+
+        private volatile boolean stopping;
+        private volatile boolean stopped;
 
         @Override
         public String flowName() {
@@ -78,6 +119,9 @@ final class EventSourceService extends EventDrivenConsumerService implements Hea
 
         @Override
         public void accept(Exchange exchange) {
+            if (stopped) {
+                throw new IllegalStateException("Flow '" + flowName + "' is stopped");
+            }
             process(SourceExchanges.asExchangeImpl(exchange));
         }
 
@@ -88,7 +132,7 @@ final class EventSourceService extends EventDrivenConsumerService implements Hea
 
         @Override
         public boolean isRunning() {
-            return isRunAllowed();
+            return !stopping && isRunAllowed();
         }
     }
 }

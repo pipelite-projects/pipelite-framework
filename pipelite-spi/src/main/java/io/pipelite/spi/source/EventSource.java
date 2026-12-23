@@ -28,6 +28,9 @@ public non-sealed interface EventSource extends Source {
      */
     void start(SourceContext context);
 
-    /** Stops receiving. Called before the framework stops its own machinery. */
+    /**
+     * Stops receiving. Called before the framework stops its own machinery, and when the flow alone is stopped: in that
+     * case {@link #start} is called again when the flow is started, with a new context.
+     */
     void stop();
 }

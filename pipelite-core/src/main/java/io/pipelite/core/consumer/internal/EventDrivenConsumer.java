@@ -37,6 +37,7 @@ import io.pipelite.core.exchange.internal.Lineage;
 import java.util.UUID;
 import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.LogContext;
+import io.pipelite.core.flow.control.internal.FlowGate;
 
 public class EventDrivenConsumer extends DefaultConsumer implements DurableInboxAware, IdempotencyKeyAware,
     QueuedConsumer {
@@ -88,6 +89,9 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
      * {@code PriorityBlockingQueue}'s initial array size and had no other effect.
      */
     private final QueuePressureGate pressureGate;
+
+    /** What the runs of the flow go through, closed while the flow is stopped (issue #197). */
+    private final FlowGate gate = new FlowGate();
 
     public EventDrivenConsumer(Endpoint endpoint) {
         this(endpoint, DEFAULT_QUEUE_SIZE);
@@ -311,10 +315,23 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
      * #dispatchToNext} inline — the actual pipeline execution for that exchange is instead
      * submitted to the shared source worker pool.
      */
+    /**
+     * The next of the queue, once the flow may run it: a stopped flow keeps it until it is started again (issue #197).
+     * Whoever gets one calls {@code gate().exit()} when done with it. {@code null}: the context is stopping and the flow
+     * is stopped, what is in the queue is not run.
+     */
     PriorityExchange takeNext() throws InterruptedException {
         final PriorityExchange result = queue.take();
         pressureGate.afterDequeue(this::pending);
-        return result;
+        return gate.enter() ? result : null;
+    }
+
+    FlowGate gate() {
+        return gate;
+    }
+
+    void openPressureGate(boolean open) {
+        pressureGate.setOpen(open);
     }
 
     boolean isPoisonPill(ExchangeImpl exchange) {
