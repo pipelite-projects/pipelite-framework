@@ -41,6 +41,8 @@ import java.util.function.Supplier;
 import io.pipelite.core.context.internal.DescribesConfiguration;
 import java.util.LinkedHashMap;
 import io.pipelite.core.context.internal.Addresses;
+import io.pipelite.core.execution.internal.ExecutionRun;
+import io.pipelite.core.execution.internal.RunOutcome;
 
 /**
  * Makes the exchange that reaches it wait until the flows it awaits have completed, and then lets it go on
@@ -106,10 +108,12 @@ class BarrierNode extends AbstractFlowNode implements PipeliteContextAware, Desc
         switch (disposition.kind()) {
             case HOLD -> {
                 ExecutionTracker.markWaiting(exchange);
+                ExecutionRun.outcome(RunOutcome.WAITING);
                 sysLogger.debug("Barrier '{}': the exchange waits for the flows it awaits", barrierId());
             }
             case DISCARD -> {
                 ExecutionTracker.markWaiting(exchange);
+                ExecutionRun.outcome(RunOutcome.WAITING);
                 sysLogger.debug("Barrier '{}': the exchange was already released or failed, left to the recovery", barrierId());
             }
             case PROCEED -> proceed(exchange);

@@ -41,6 +41,9 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import io.pipelite.core.execution.internal.ExecutionProbe;
+import io.pipelite.core.execution.internal.ExecutionRun;
+import io.pipelite.core.execution.internal.RunOutcome;
 
 /**
  * What makes a waiting exchange go on, once the flows it awaits have completed (issue #150).
@@ -248,6 +251,7 @@ public final class BarrierCoordinator {
                 ? kept -> node.fail(kept, waiter.failedBy())
                 : node::proceed;
             final Consumer<ExchangeImpl> ending = resumed -> {
+                ExecutionRun.stepReached(waiter.nodeName());
                 action.accept(resumed);
                 final Runnable end = endOf(ExecutionTracker.of(resumed));
                 if (end != null) {
@@ -257,7 +261,10 @@ public final class BarrierCoordinator {
             final ResumeNode target = new ResumeNode(ending);
             target.setFlowName(waiter.flowName());
             target.setProcessorName(waiter.nodeName());
-            dispatcher.dispatch(flow.get(), target, exchange, () -> finished(waiter));
+            final ExecutionProbe probe = context.getExecutionProbe();
+            final FlowNode resumed = probe == null ? target
+                : probe.recording(waiter.flowName(), attemptOf(exchange), target);
+            dispatcher.dispatch(flow.get(), resumed, exchange, () -> finished(waiter));
         } catch (RuntimeException exception) {
             sysLogger.error("Unable to resume the wait {}: it stays resolved, for the recovery", waiter.id(), exception);
             resuming.remove(waiter.id());
@@ -286,6 +293,11 @@ public final class BarrierCoordinator {
             Duration.between(waiter.createdAt(), waiter.expiresAt()));
         deadLetterQueue.save(entryFactory.create(timeout, exchange));
         sysLogger.warn("{}: the exchange went to the dead letter queue", timeout.getMessage());
+        final ExecutionProbe probe = context.getExecutionProbe();
+        if (probe != null) {
+            probe.ended(waiter.flowName(), exchange, attemptOf(exchange), RunOutcome.DEAD_LETTERED, waiter.nodeName(),
+                timeout.getClass().getName(), timeout.getMessage());
+        }
         final ExecutionTracker tracker = ExecutionTracker.of(exchange);
         if (tracker != null) {
             executionExhausted(tracker);
@@ -299,6 +311,10 @@ public final class BarrierCoordinator {
         } finally {
             resuming.remove(waiter.id());
         }
+    }
+
+    private static int attemptOf(ExchangeImpl exchange) {
+        return exchange.getPropertyOrDefault(IOKeys.FLOW_EXECUTION_ATTEMPT_NUMBER_PROPERTY_NAME, Integer.class, 1);
     }
 
     private ExchangeImpl deserialize(Waiter waiter) {

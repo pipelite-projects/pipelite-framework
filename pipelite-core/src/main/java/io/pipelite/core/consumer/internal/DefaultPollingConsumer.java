@@ -29,6 +29,7 @@ import java.util.concurrent.TimeUnit;
 import io.pipelite.spi.endpoint.Endpoint;
 import io.pipelite.core.exchange.internal.Lineage;
 import java.util.UUID;
+import io.pipelite.core.execution.internal.ExecutionProbe;
 
 public non-sealed class DefaultPollingConsumer extends AbstractConsumer implements PollingConsumer, DurableInboxAware, IdempotencyKeyAware {
 
@@ -63,6 +64,8 @@ public non-sealed class DefaultPollingConsumer extends AbstractConsumer implemen
      * time, only for sources that didn't opt out (issue #70).
      */
     private DurableInbox durableInbox = NoOpDurableInbox.INSTANCE;
+
+    private volatile ExecutionProbe executionProbe;
 
     public DefaultPollingConsumer(Endpoint endpoint) {
         this(endpoint, Integer.MAX_VALUE);
@@ -109,6 +112,10 @@ public non-sealed class DefaultPollingConsumer extends AbstractConsumer implemen
     @Override
     public void setDurableInbox(DurableInbox durableInbox) {
         this.durableInbox = durableInbox;
+    }
+
+    public void setExecutionProbe(ExecutionProbe executionProbe) {
+        this.executionProbe = executionProbe;
     }
 
     @Override
@@ -188,7 +195,12 @@ public non-sealed class DefaultPollingConsumer extends AbstractConsumer implemen
             // exact Exchange instance to a DIFFERENT flow's consumer, whose own write-through
             // hook would otherwise overwrite this property with its own entry id first.
             final String entryId = exchange.getProperty(IOKeys.DURABLE_INBOX_ENTRY_ID_PROPERTY_NAME, String.class);
-            next.process(exchange);
+            final ExecutionProbe probe = executionProbe;
+            if (probe == null) {
+                next.process(exchange);
+            } else {
+                probe.run(getFlowName(), exchange, 1, () -> next.process(exchange));
+            }
             // Terminal state: next.process(...) returning at all means either success or a caught
             // exception was already routed to a retry channel; only a genuinely unhandled
             // exception skips this.

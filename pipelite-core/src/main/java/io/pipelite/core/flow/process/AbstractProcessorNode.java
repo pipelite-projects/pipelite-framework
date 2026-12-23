@@ -30,6 +30,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Objects;
+import io.pipelite.core.execution.internal.ExecutionRun;
+import io.pipelite.core.execution.internal.RunOutcome;
 
 public abstract class AbstractProcessorNode extends AbstractFlowNode implements FlowNode, ExchangeFactoryAware {
 
@@ -53,6 +55,9 @@ public abstract class AbstractProcessorNode extends AbstractFlowNode implements 
             preProcessExchange(exchange);
             delegate.process(exchange, contribution);
             postProcessExchange(exchange);
+            if (contribution.isExecutionStopped()) {
+                ExecutionRun.outcome(RunOutcome.FILTERED);
+            }
             if(tag != null && sysLogger.isTraceEnabled()){
                 sysLogger.trace("{} - Exchange successfully processed", tag);
             }

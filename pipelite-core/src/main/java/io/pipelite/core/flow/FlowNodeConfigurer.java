@@ -21,6 +21,7 @@ import io.pipelite.core.context.internal.InternalPipeliteContext;
 import io.pipelite.core.context.PipeliteContextAware;
 import io.pipelite.core.concurrent.internal.SourceWorkerPoolAware;
 import io.pipelite.core.exchange.internal.ExchangeFactoryAware;
+import io.pipelite.core.execution.internal.ExecutionProbeAware;
 
 /**
  * Injects framework-level dependencies ({@code ExchangeFactory}, {@code InternalPipeliteContext}, the
@@ -40,6 +41,9 @@ public final class FlowNodeConfigurer {
         }
         if (flowNode instanceof PipeliteContextAware) {
             ((PipeliteContextAware) flowNode).setPipeliteContext(context);
+        }
+        if (flowNode instanceof ExecutionProbeAware) {
+            ((ExecutionProbeAware) flowNode).setExecutionProbe(context.getExecutionProbe());
         }
         if (flowNode instanceof SourceWorkerPoolAware) {
             ((SourceWorkerPoolAware) flowNode).setSourceWorkerPool(context.getSourceWorkerPool());

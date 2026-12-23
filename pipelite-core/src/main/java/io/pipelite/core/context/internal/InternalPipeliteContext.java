@@ -73,6 +73,9 @@ public interface InternalPipeliteContext extends PipeliteContext {
 
     ExchangeFactory getExchangeFactory();
 
+    /** Where the runs of the flows are reported, when a management tool asks for them (issue #194). */
+    io.pipelite.core.execution.internal.ExecutionProbe getExecutionProbe();
+
     /** Where the aggregates keep the groups of exchanges that wait to be complete (issue #163). */
     io.pipelite.core.flow.aggregate.AggregateRepository getAggregateRepository();
 

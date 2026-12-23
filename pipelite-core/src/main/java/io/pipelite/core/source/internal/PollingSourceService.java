@@ -31,9 +31,11 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
+import io.pipelite.core.execution.internal.ExecutionProbe;
+import io.pipelite.core.execution.internal.ExecutionProbeAware;
 
 /** The consumer of a flow fed by a {@link PollingSource}: the schedule is the framework's. */
-final class PollingSourceService extends ScheduledPollingConsumerService implements ExchangeFactoryAware, HeaderPropagationAware {
+final class PollingSourceService extends ScheduledPollingConsumerService implements ExchangeFactoryAware, HeaderPropagationAware, ExecutionProbeAware {
 
     private final PollingSource source;
     private final PollingSourceConsumer consumer;
@@ -58,6 +60,11 @@ final class PollingSourceService extends ScheduledPollingConsumerService impleme
     @Override
     public void setExchangeFactory(ExchangeFactory exchangeFactory) {
         consumer.setExchangeFactory(exchangeFactory);
+    }
+
+    @Override
+    public void setExecutionProbe(ExecutionProbe executionProbe) {
+        consumer.setExecutionProbe(executionProbe);
     }
 
     @Override

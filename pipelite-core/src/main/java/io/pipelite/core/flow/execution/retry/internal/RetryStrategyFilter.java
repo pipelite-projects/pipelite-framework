@@ -40,6 +40,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Optional;
+import io.pipelite.core.execution.internal.ExecutionProbe;
+import io.pipelite.core.execution.internal.RunOutcome;
+import io.pipelite.core.context.internal.InternalPipeliteContext;
 
 /**
  * Decides whether a failed message has exhausted its configured retry attempts. On exhaustion,
@@ -114,6 +117,9 @@ class RetryStrategyFilter implements Processor {
     private void notifyExhausted(FlowExecutionDump executionDump) {
         try {
             final ExchangeImpl recoveredExchange = tryDecodeExchange(executionDump);
+            if (recoveredExchange != null) {
+                reportExhausted(executionDump, recoveredExchange);
+            }
             final ExecutionTracker tracker = recoveredExchange == null ? null : ExecutionTracker.of(recoveredExchange);
             if (tracker != null) {
                 barrierCoordinator.executionExhausted(tracker);
@@ -121,6 +127,24 @@ class RetryStrategyFilter implements Processor {
         } catch (RuntimeException failure) {
             sysLogger.warn("The barriers could not be told that FlowExecutionDump {} was exhausted", executionDump.getId(), failure);
         }
+    }
+
+    /** The run that the last failed attempt left as retrying ends here (issue #194). */
+    private void reportExhausted(FlowExecutionDump executionDump, ExchangeImpl exchange) {
+        final ExecutionProbe probe = pipeliteContext instanceof InternalPipeliteContext internalContext
+            ? internalContext.getExecutionProbe() : null;
+        if (probe == null || !probe.isRecording()) {
+            return;
+        }
+        final RunOutcome outcome = switch (executionDump.getExhaustionAction()) {
+            case DEAD_LETTER_CHANNEL, BUILT_IN_DLQ -> RunOutcome.DEAD_LETTERED;
+            case FLOW_EXCEPTION_HANDLER, NONE -> RunOutcome.FAILED;
+        };
+        final Class<?> exceptionType = exchange.getProperty(IOKeys.FAILURE_EXCEPTION_TYPE_PROPERTY_NAME, Class.class);
+        // the attempt of the dump is the one that will not be made
+        probe.ended(executionDump.getFlowName(), exchange, executionDump.getAttemptNumber() - 1, outcome,
+            executionDump.getFailedProcessor(), exceptionType != null ? exceptionType.getName() : null,
+            exchange.getProperty(IOKeys.FAILURE_EXCEPTION_MESSAGE_PROPERTY_NAME, String.class));
     }
 
     private void routeToDeadLetterTarget(FlowExecutionDump executionDump) {

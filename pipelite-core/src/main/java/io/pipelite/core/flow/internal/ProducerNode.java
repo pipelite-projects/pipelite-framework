@@ -68,6 +68,7 @@ public final class ProducerNode extends AbstractFlowNode {
 
     @Override
     public void process(ExchangeImpl exchange) {
+        stepReached();
         try {
             producer.produce(exchange, headerSelection.selectFrom(exchange.getHeaders()));
         } catch (RuntimeException exception) {

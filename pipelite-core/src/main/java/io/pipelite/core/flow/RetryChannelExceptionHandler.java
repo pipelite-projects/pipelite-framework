@@ -36,6 +36,8 @@ import java.io.StringWriter;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
+import io.pipelite.core.execution.internal.ExecutionRun;
+import io.pipelite.core.execution.internal.RunOutcome;
 
 public class RetryChannelExceptionHandler implements ExceptionHandler, DeclaresDestinations {
 
@@ -165,6 +167,7 @@ public class RetryChannelExceptionHandler implements ExceptionHandler, DeclaresD
         dumpRepository.save(executionDump);
         // Saved to be retried: not a definitive failure, the retry is a new run that will end or fail again.
         ExecutionTracker.markRetrying(exchangeImpl);
+        ExecutionRun.outcome(RunOutcome.RETRYING);
 
     }
 

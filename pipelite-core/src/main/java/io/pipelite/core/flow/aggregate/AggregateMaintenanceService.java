@@ -37,6 +37,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import io.pipelite.core.execution.internal.ExecutionProbe;
 
 /**
  * Looks after the aggregates on a schedule (issue #163): closes the groups whose time is over and releases them, or
@@ -162,12 +163,14 @@ public final class AggregateMaintenanceService extends AbstractService {
         final ResumeNode target = new ResumeNode(action);
         target.setFlowName(flow.getName());
         target.setProcessorName("aggregate-timeout");
+        final ExecutionProbe probe = context.getExecutionProbe();
+        final FlowNode recorded = probe == null ? target : probe.recording(flow.getName(), 1, target);
         if (flow.isConsumerOfType(EventDrivenConsumerService.class)) {
-            flow.getConsumerAs(EventDrivenConsumerService.class).resumeAt(target, exchange, onComplete);
+            flow.getConsumerAs(EventDrivenConsumerService.class).resumeAt(recorded, exchange, onComplete);
         } else {
             context.getSourceWorkerPool().execute(() -> {
                 try {
-                    target.process(exchange);
+                    recorded.process(exchange);
                 } finally {
                     onComplete.run();
                 }

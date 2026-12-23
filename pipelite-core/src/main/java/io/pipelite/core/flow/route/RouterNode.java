@@ -83,6 +83,7 @@ class RouterNode extends AbstractFlowNode implements PipeliteContextAware, FlowE
      */
     @Override
     public void process(ExchangeImpl exchange) {
+        stepReached();
         try {
             route(exchange);
         } catch (RuntimeException exception) {

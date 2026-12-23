@@ -37,6 +37,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.Optional;
+import io.pipelite.core.execution.internal.ExecutionProbe;
 
 /**
  * Resumes a failed flow's execution. Prefers resuming directly at the {@code FlowNode} that
@@ -158,8 +159,11 @@ class SupplyExchangeProcessor extends AbstractFlowNode implements PipeliteContex
                 // are told how it went.
                 final BarrierCoordinator coordinator = pipeliteContext.getBarrierCoordinator();
                 final Runnable onEnd = coordinator == null ? null : coordinator.endOf(ExecutionTracker.of(recoveredExchange));
-                dispatch(flowHolder.get(), BarrierCoordinator.endingWith(flowName, target, onEnd), recoveredExchange,
-                    () -> dumpRepository.remove(dumpId));
+                final FlowNode ending = BarrierCoordinator.endingWith(flowName, target, onEnd);
+                final ExecutionProbe probe = pipeliteContext.getExecutionProbe();
+                final FlowNode resumed = probe == null ? ending
+                    : probe.recording(flowName, executionDump.getAttemptNumber(), ending);
+                dispatch(flowHolder.get(), resumed, recoveredExchange, () -> dumpRepository.remove(dumpId));
                 return;
             }
             if (sysLogger.isWarnEnabled()) {

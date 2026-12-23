@@ -64,6 +64,7 @@ class RecipientListRouterNode extends AbstractFlowNode implements PipeliteContex
      */
     @Override
     public void process(ExchangeImpl exchange) {
+        stepReached();
         try {
             forward(exchange);
         } catch (RuntimeException exception) {

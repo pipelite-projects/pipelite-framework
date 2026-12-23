@@ -19,6 +19,8 @@ import io.pipelite.common.support.Preconditions;
 import io.pipelite.dsl.Exchange;
 import io.pipelite.dsl.process.ExceptionHandler;
 import io.pipelite.core.exchange.internal.ExchangeImpl;
+import io.pipelite.core.execution.internal.ExecutionRun;
+import io.pipelite.core.execution.internal.RunOutcome;
 
 /**
  * Used when a flow declares {@code .withErrorChannel(err -> err.toDLQ())} without also declaring
@@ -55,6 +57,7 @@ public class DeadLetterQueueExceptionHandler implements ExceptionHandler {
 
         final DeadLetteredExchange entry = entryFactory.create(failureException, exchangeImpl);
         repository.save(entry);
+        ExecutionRun.outcome(RunOutcome.DEAD_LETTERED);
     }
 
 }

@@ -37,8 +37,10 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
 import io.pipelite.spi.endpoint.Endpoint;
 import io.pipelite.spi.endpoint.EndpointProperties;
+import io.pipelite.core.execution.internal.ExecutionProbe;
+import io.pipelite.core.execution.internal.ExecutionProbeAware;
 
-public class EventDrivenConsumerService extends AbstractService implements Consumer, ExchangeFactoryAware, SourceWorkerPoolAware, DurableInboxAware, IdempotencyKeyAware {
+public class EventDrivenConsumerService extends AbstractService implements Consumer, ExchangeFactoryAware, SourceWorkerPoolAware, DurableInboxAware, IdempotencyKeyAware, ExecutionProbeAware {
 
     private static final String DEFAULT_ROLE = "event";
     private static final long SHUTDOWN_TIMEOUT_MILLIS = 30_000L;
@@ -211,6 +213,11 @@ public class EventDrivenConsumerService extends AbstractService implements Consu
         // the shared source worker pool are not awaited here — that pool is owned by
         // PipeliteContext, shared across flows, and outlives the stop of any single one; its own
         // shutdown is PipeliteContext#stop()'s responsibility.
+    }
+
+    @Override
+    public void setExecutionProbe(ExecutionProbe executionProbe) {
+        eventDrivenConsumer.setExecutionProbe(executionProbe);
     }
 
     @Override
