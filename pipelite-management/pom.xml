@@ -23,6 +23,25 @@
             <version>${project.version}</version>
         </dependency>
 
+        <!-- payloads as readable text -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>${version.jackson-mapper}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jdk8</artifactId>
+            <version>${version.jackson-mapper}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>com.fasterxml.jackson.datatype</groupId>
+            <artifactId>jackson-datatype-jsr310</artifactId>
+            <version>${version.jackson-mapper}</version>
+        </dependency>
+
         <!-- adapters to describe in the tests -->
         <dependency>
             <groupId>io.pipelite</groupId>

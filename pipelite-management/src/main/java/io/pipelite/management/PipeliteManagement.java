@@ -89,7 +89,7 @@ public final class PipeliteManagement {
      * methods on dead letters throw {@link UnsupportedOperationException}.
      */
     public boolean canReadDeadLetters() {
-        return new DeadLetterQueueReader(context).canRead();
+        return new DeadLetterQueueReader(context, renderers()).canRead();
     }
 
     /**
@@ -99,12 +99,24 @@ public final class PipeliteManagement {
      * @param size how many entries in a page, from 1 to 1000
      */
     public Page<DeadLetterSummary> findDeadLetters(DeadLetterFilter filter, int page, int size) {
-        return new DeadLetterQueueReader(context).find(filter, page, size);
+        return new DeadLetterQueueReader(context, renderers()).find(filter, page, size);
     }
 
-    /** The entry with that id, with the headers and the payload of its exchange; empty if there is none. */
+    /**
+     * The entry with that id, with the headers of its exchange and the class of its payload; empty if there is none.
+     * The payload itself is not rendered: see {@link #findDeadLetterPayload(String)}.
+     */
     public Optional<DeadLetter> findDeadLetter(String id) {
-        return new DeadLetterQueueReader(context).findById(id);
+        return new DeadLetterQueueReader(context, renderers()).findById(id);
+    }
+
+    /**
+     * The payload of the entry with that id, as readable text; empty if there is no such entry. It is rendered when
+     * asked, which calls the getters of the object. An entry that cannot be read back, or a payload that cannot be
+     * rendered, is given without text and with the reason.
+     */
+    public Optional<RenderedPayload> findDeadLetterPayload(String id) {
+        return new DeadLetterQueueReader(context, renderers()).findPayload(id);
     }
 
     /**
@@ -113,7 +125,7 @@ public final class PipeliteManagement {
      * @return {@code false} if there is no entry with that id
      */
     public boolean removeDeadLetter(String id) {
-        return new DeadLetterQueueReader(context).remove(id);
+        return new DeadLetterQueueReader(context, renderers()).remove(id);
     }
 
     /**
@@ -125,5 +137,18 @@ public final class PipeliteManagement {
     public ExecutionJournal recordExecutions(RecordingOptions options) {
         Preconditions.notNull(options, "options is required and cannot be null");
         return ExecutionJournal.of(context.getExecutionProbe(), options);
+    }
+
+    /**
+     * Has {@code renderer} make the text of the payloads it knows, before the built-in rendering and after the
+     * renderers added before it. It serves every {@code PipeliteManagement} of the context.
+     */
+    public void addPayloadRenderer(PayloadRenderer renderer) {
+        Preconditions.notNull(renderer, "renderer is required and cannot be null");
+        renderers().add(renderer);
+    }
+
+    private PayloadRenderers renderers() {
+        return context.getExtension(PayloadRenderers.class, PayloadRenderers::new);
     }
 }

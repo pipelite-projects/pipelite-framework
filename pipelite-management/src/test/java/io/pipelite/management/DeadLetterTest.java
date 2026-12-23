@@ -33,6 +33,8 @@ import org.junit.rules.TemporaryFolder;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.Optional;
 
 public class DeadLetterTest {
 
@@ -77,7 +79,9 @@ public class DeadLetterTest {
 
         final DeadLetter deadLetter = subject.findDeadLetter(summary.id()).orElseThrow();
         Assert.assertEquals(summary, deadLetter.summary());
-        Assert.assertEquals("order-1", deadLetter.payload());
+        Assert.assertEquals("java.lang.String", deadLetter.payloadType());
+        Assert.assertEquals(new RenderedPayload("java.lang.String", "text/plain", "order-1", null),
+            subject.findDeadLetterPayload(summary.id()).orElseThrow());
         Assert.assertEquals("acme", deadLetter.headers().get("tenant"));
         Assert.assertNotNull(deadLetter.idempotencyKey());
         Assert.assertNotNull(deadLetter.lineage().executionId());
@@ -85,6 +89,25 @@ public class DeadLetterTest {
         Assert.assertNull(deadLetter.lineage().parentExchangeId());
         Assert.assertTrue(deadLetter.stackTrace().contains("charge failed"));
         Assert.assertNull(deadLetter.decodingError());
+    }
+
+    @Test
+    public void thePayloadIsRenderedOnlyWhenItIsAskedFor() {
+        final AtomicInteger renderings = new AtomicInteger();
+        PipeliteManagement.of(context).addPayloadRenderer(payload -> {
+            renderings.incrementAndGet();
+            return Optional.of(new PayloadText("text/csv", "order;1"));
+        });
+        context.start();
+        context.supplyExchange("queue://orders", context.createExchange("order-1"));
+        awaitEntries(1);
+        final String id = subject.findDeadLetters(DeadLetterFilter.any(), 0, 10).items().get(0).id();
+
+        subject.findDeadLetter(id).orElseThrow();
+        Assert.assertEquals(0, renderings.get());
+
+        Assert.assertEquals("order;1", subject.findDeadLetterPayload(id).orElseThrow().text());
+        Assert.assertEquals(1, renderings.get());
     }
 
     @Test
@@ -117,6 +140,7 @@ public class DeadLetterTest {
         Assert.assertTrue(subject.removeDeadLetter(id));
 
         Assert.assertFalse(subject.findDeadLetter(id).isPresent());
+        Assert.assertFalse(subject.findDeadLetterPayload(id).isPresent());
         Assert.assertEquals(0, subject.findDeadLetters(DeadLetterFilter.any(), 0, 10).total());
         Assert.assertFalse(subject.removeDeadLetter(id));
     }
@@ -132,7 +156,10 @@ public class DeadLetterTest {
 
         Assert.assertEquals("no credit", deadLetter.summary().exceptionMessage());
         Assert.assertTrue(deadLetter.decodingError().contains("StreamCorruptedException"));
-        Assert.assertNull(deadLetter.payload());
+        Assert.assertNull(deadLetter.payloadType());
+        final RenderedPayload payload = subject.findDeadLetterPayload("1a").orElseThrow();
+        Assert.assertFalse(payload.isShown());
+        Assert.assertEquals(deadLetter.decodingError(), payload.notShownReason());
         Assert.assertNull(deadLetter.lineage());
         Assert.assertTrue(deadLetter.headers().isEmpty());
     }
@@ -145,6 +172,7 @@ public class DeadLetterTest {
         Assert.assertThrows(UnsupportedOperationException.class,
             () -> subject.findDeadLetters(DeadLetterFilter.any(), 0, 10));
         Assert.assertThrows(UnsupportedOperationException.class, () -> subject.findDeadLetter("1a"));
+        Assert.assertThrows(UnsupportedOperationException.class, () -> subject.findDeadLetterPayload("1a"));
         Assert.assertThrows(UnsupportedOperationException.class, () -> subject.removeDeadLetter("1a"));
     }
 

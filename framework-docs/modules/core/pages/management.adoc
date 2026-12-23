@@ -215,6 +215,43 @@ No figure is given for the time: on the machine used, each start of the JVM sett
 20 microseconds per message), also without this feature, and the runs made are too few to tell what recording adds.
 To measure it on your machine, run many forks (`-f 20`) with nothing else running.
 
+== Payloads
+
+A management tool never gets the object a payload is: it gets a `RenderedPayload`, with the class of the object
+(`javaType`), readable `text` and what the text is (`contentType`).
+
+[cols="2,3"]
+|===
+|Payload |What is given
+
+|A string holding JSON or XML |the string as it is, `application/json` or `application/xml`
+|Another string |`text/plain`
+|`byte[]` |as a string when it reads as UTF-8 text, otherwise base64 as `application/octet-stream`
+|A `Path` or a `File` |its path, `text/plain`
+|`null` |the JSON `null`
+|Any other object |the JSON https://github.com/FasterXML/jackson[Jackson] makes of it, annotations of the class included,
+with `java.time` and `Optional` values
+|A stream, a reader, an iterator |nothing: reading it would consume it
+|===
+
+When there is no text `notShownReason` says why: what can be read only once, an object Jackson cannot write, a text
+longer than 1048576 characters. A payload is never cut, so what is shown is whole.
+
+Another rendering is added for the types that need it:
+
+[source,java]
+----
+management.addPayloadRenderer(payload -> payload instanceof Invoice invoice
+    ? Optional.of(new PayloadText("application/xml", toXml(invoice)))   // your own marshalling
+    : Optional.empty());
+----
+
+* The added renderers are asked first, in the order they were added; an empty result leaves the payload to the next.
+If one throws, the payload is not shown.
+* The text is made when it is asked for, on the thread that asks: an object changed in the meantime is shown as it is
+then.
+* A renderer, like the getters Jackson calls, works on the object the application holds: it must not change it.
+
 == The dead letter queue
 
 What went to the built-in xref:error-handling.adoc#_dead_letter_queue[dead letter queue] can be listed, read and
@@ -225,8 +262,8 @@ removed.
 if (management.canReadDeadLetters()) {
     Page<DeadLetterSummary> page = management.findDeadLetters(DeadLetterFilter.ofFlow("orders"), 0, 20);
     for (DeadLetterSummary summary : page.items()) {
-        DeadLetter deadLetter = management.findDeadLetter(summary.id()).orElseThrow();
-        System.out.println(summary.creationTime() + " " + summary.exceptionType() + " " + deadLetter.payload());
+        RenderedPayload payload = management.findDeadLetterPayload(summary.id()).orElseThrow();
+        System.out.println(summary.creationTime() + " " + summary.exceptionType() + " " + payload.text());
         management.removeDeadLetter(summary.id());
     }
 }
@@ -235,12 +272,15 @@ if (management.canReadDeadLetters()) {
 * The entries come newest first. A `DeadLetterFilter` takes the flow, the failed step and the class of the exception,
 each an exact value or `null` for any. Pages are numbered from 0 and hold up to 1000 entries.
 * A `DeadLetterSummary` says when and where the exchange failed and with which exception. A `DeadLetter` adds the stack
-trace, the headers, the payload, the idempotency key and the <<_following_an_execution,lineage>>, as they are: decide
-who can see them.
+trace, the headers, the class of the payload, the idempotency key and the <<_following_an_execution,lineage>>, with
+nothing hidden: decide who can see them.
+* The <<_payloads,payload>> is asked for on its own, with `findDeadLetterPayload`: it is rendered, and the getters of
+the object are called, only then.
 * If the exchange cannot be read back, for instance because the class of its payload is no more there,
-`decodingError` says why and the headers and the payload are missing. The entry can still be read and removed.
+`decodingError` says why and the headers and the payload are missing: `findDeadLetterPayload` gives the same reason.
+The entry can still be read and removed.
 * `removeDeadLetter` is final. It does not send anything again.
 * `canReadDeadLetters()` is `false` for a repository of the application that only keeps the entries, and the other
-three methods throw `UnsupportedOperationException`.
+four methods throw `UnsupportedOperationException`.
 
 The dead letters of the durable inbox, the entries it could not read back after a restart, are not part of this queue.
