@@ -87,6 +87,8 @@ NOTE: The query-string keys are Kafka's own native `ConsumerConfig` property nam
 
 The `DefaultKafkaProducer` sends the serialized payload as the Kafka record value, and the header `org.apache.kafka.record_key`, if the exchange has it, as the record key.
 
+The step ends when Kafka has answered for the record. A record that is not delivered, because the broker refuses it or no acknowledgement arrives in `delivery.timeout.ms`, fails the step with the exception of the Kafka client, and the flow's error handling applies as for any other step: retry, dead letter or, with none configured, a log entry and the exchange is discarded. `supplyExchange` to a `kafka://` URL throws it to the caller. With `acks=0` the client does not wait for the broker, so what the broker refuses is not seen.
+
 The headers of the exchange are not sent unless the flow chooses them:
 
 [source,java]
