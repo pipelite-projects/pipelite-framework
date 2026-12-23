@@ -117,6 +117,9 @@ until it is asked for. See xref:core:management.adoc#_execution_events[Managemen
 exchanges the flows are working on can be read, and of the last ones that ended when asked for. An `ExchangeMask` hides
 what must not leave the application, from these and from the events and the dead letter queue. See
 xref:core:management.adoc#_reading_the_exchanges[Management].
+* *Resubmitting a dead letter.* Through `pipelite-management` an entry of the dead letter queue can be sent through
+its flow again, from the step that failed, with the same ids. The entry leaves the queue when the run is over. See
+xref:core:management.adoc#_sending_one_through_its_flow_again[Management].
 * *Reading the inbox.* Through `pipelite-management` what a flow has accepted and is not done with can be read from its
 durable inbox, without touching it: headers, payload and when it arrived. See
 xref:core:management.adoc#_the_inbox[Management].

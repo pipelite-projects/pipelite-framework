@@ -322,8 +322,8 @@ then.
 
 == The dead letter queue
 
-What went to the built-in xref:error-handling.adoc#_dead_letter_queue[dead letter queue] can be listed, read and
-removed.
+What went to the built-in xref:error-handling.adoc#_dead_letter_queue[dead letter queue] can be listed, read,
+removed and <<_sending_one_through_its_flow_again,sent through its flow again>>.
 
 [source,java]
 ----
@@ -349,9 +349,45 @@ the object are called, only then.
 The entry can still be read and removed.
 * `removeDeadLetter` is final. It does not send anything again.
 * `canReadDeadLetters()` is `false` for a repository of the application that only keeps the entries, and the other
-four methods throw `UnsupportedOperationException`.
+methods throw `UnsupportedOperationException`.
 
 The dead letters of the durable inbox, the entries it could not read back after a restart, are not part of this queue.
+
+=== Sending one through its flow again
+
+Once what made an exchange fail is fixed, it can run again:
+
+[source,java]
+----
+Optional<String> exchangeId = management.resubmitDeadLetter(id);   // empty if there is no such entry
+----
+
+It runs *from the step that failed*, with the data that step received: the steps before it are not run again. The
+entry does not have the message as the source accepted it, so it cannot start over from the beginning of the flow.
+
+* The data is the stored one, whatever the <<_hiding_data,exchange mask>> hides, and the ids are the same, so the new
+run is followed like the old one in the <<_execution_events,execution events>>. The attempts of the flow are counted
+again from the first.
+* The entry leaves the queue when the run is over, not when the exchange is taken: if the process stops in between, it
+is still there. If the run fails again, what the flow does with a failure applies: a retry, its error channel, or a new
+entry in the dead letter queue in place of this one. In a flow with no error handling the exchange would be discarded,
+so the entry stays instead.
+* The same entry cannot be resubmitted again while its run goes on.
+* A source that orders by a key runs it in the turn of its key, after what is
+already waiting.
+* The call returns once the exchange is in the queue of the flow. A source that polls, such as `file://` or `time://`,
+has no queue: the calling thread does the run before the call returns.
+* `IllegalStateException`, with the reason, if the entry cannot be resubmitted: the context has not started, the
+exchange cannot be read back, or the flow or the step is not there any more.
+
+Some entries do not simply go through the second time:
+
+* *Given up by an aggregate.* A group that was closed is remembered for as long as its timeout: an exchange
+resubmitted within that time comes back to the dead letter queue as late. After it, it starts a new group.
+* *Given up at a barrier.* It waits again, with a new timeout.
+* *A flow awaited by a barrier.* The barriers are told how the new run goes, but the first outcome they heard for a
+key is the one they keep until they forget it, as for any other message with that key: a failure that was already
+remembered stays.
 
 == The inbox
 

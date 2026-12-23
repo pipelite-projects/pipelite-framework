@@ -21,6 +21,7 @@ import io.pipelite.core.context.internal.IOKeys;
 import io.pipelite.core.exchange.internal.ExchangeImpl;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import io.pipelite.core.flow.execution.deadletter.ResubmissionMarker;
 
 /**
  * The fallback {@link ExceptionHandler} for a flow that declares neither {@code
@@ -56,6 +57,7 @@ public class GlobalDefaultExceptionHandler implements ExceptionHandler {
         // Downcast is safe here: this handler is only ever wired by FlowDefinitionBuilder for
         // internal use and always invoked with a real Exchange (see issue #91).
         final ExchangeImpl exchangeImpl = (ExchangeImpl) exchange;
+        ResubmissionMarker.discarded(exchangeImpl);
         if (sysLogger.isErrorEnabled()) {
             // Only ever set by AbstractProcessorNode/SplitterNode - absent for a failure at the
             // consumer's own enqueue step (see this class's own Javadoc), the one case where no

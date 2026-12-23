@@ -23,6 +23,7 @@ import io.pipelite.dsl.definition.FlowDefinition;
 import java.util.Collection;
 import java.util.Optional;
 import io.pipelite.core.flow.execution.deadletter.DeadLetterFilter;
+import io.pipelite.core.flow.execution.deadletter.DeadLetterResubmitter;
 
 /**
  * What a management tool reads from the context of a running application. It is kept apart from {@link
@@ -126,6 +127,25 @@ public final class PipeliteManagement {
      */
     public boolean removeDeadLetter(String id) {
         return deadLetterQueue().remove(id);
+    }
+
+    /**
+     * Sends the exchange of the entry with that id through its flow again, from the step that failed, with the data as
+     * it is stored, whatever the exchange mask hides, and the same ids. The attempts of the flow are counted again from
+     * the first. The entry leaves the dead letter queue once the run is over; if the run fails, what the flow does with
+     * a failure applies, and the entry stays if nothing took the exchange further.
+     * <p>
+     * It returns as soon as the exchange is in the queue of the flow; for a flow whose source polls, such as
+     * {@code file://} or {@code time://}, the run is done by the calling thread before it returns.
+     *
+     * @return the id of the exchange that runs again; empty if there is no entry with that id.
+     * @throws IllegalStateException if the entry cannot be resubmitted: its exchange cannot be read back, its flow or
+     *                               the step is not there any more, it is already being resubmitted, or the context has
+     *                               not started
+     */
+    public Optional<String> resubmitDeadLetter(String id) {
+        Preconditions.notNull(id, "id is required and cannot be null");
+        return context.getExtension(DeadLetterResubmitter.class, () -> new DeadLetterResubmitter(context)).resubmit(id);
     }
 
     /**

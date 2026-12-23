@@ -173,7 +173,7 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
      */
     PriorityExchange admit(PriorityExchange taken) {
         final OrderedAdmission admission = ordering;
-        if (admission == null || taken.isResumption() || taken.getOrderKey() != null) {
+        if (admission == null || taken.getOrderKey() != null || (taken.isResumption() && !taken.startsRun())) {
             return taken;
         }
         final String key = admission.keyOf(taken);
@@ -247,6 +247,7 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
             // The execution of a flow is not the one of the flow the exchange came from: it gets its own tracker, if
             // someone awaits this flow, when it starts.
             taken.removeProperty(IOKeys.EXECUTION_TRACKER_PROPERTY_NAME);
+            taken.removeProperty(IOKeys.RESUBMISSION_PROPERTY_NAME);
             queue.put(PriorityExchange.withNormalPriority(taken, exchangeNumber));
             /*
             synchronized (this){
@@ -335,6 +336,11 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
         queue.add(PriorityExchange.forResumption(exchange, exchangeCount.incrementAndGet(), target, onComplete));
     }
 
+    /** As {@link #resume}, for an exchange that starts a run of its own at {@code target} (issue #233). */
+    void startRun(FlowNode target, ExchangeImpl exchange, Runnable onComplete) {
+        queue.add(PriorityExchange.forNewRun(exchange, exchangeCount.incrementAndGet(), target, onComplete));
+    }
+
     /** Runs what was taken from the queue: a new exchange goes through the flow, a resumption goes to its node. */
     void dispatch(PriorityExchange item) {
         if (!item.isResumption()) {
@@ -347,7 +353,11 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
         MDC.put(MDC_EXCHANGE_ID_KEY, Lineage.exchangeIdOf(exchange));
         MDC.put(MDC_FLOW_NAME_KEY, getFlowName());
         try {
-            item.getResumeTarget().process(exchange);
+            if (item.startsRun()) {
+                follow(exchange, item.getOrderKey(), () -> item.getResumeTarget().process(exchange), () -> { });
+            } else {
+                item.getResumeTarget().process(exchange);
+            }
         } finally {
             if (previousCorrelationId != null) {
                 MDC.put(MDC_EXCHANGE_ID_KEY, previousCorrelationId);
@@ -397,41 +407,26 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
         // verified as a real, reproduced bug (PipeliteFlowQueueIntegrationTest's origin-flow entry
         // silently never acknowledged), not a theoretical one.
         final String entryId = exchange.getProperty(IOKeys.DURABLE_INBOX_ENTRY_ID_PROPERTY_NAME, String.class);
-        // Kept in a local, like the entry id above: a plain sink can hand this same exchange to another flow, which
-        // has an execution, and a tracker, of its own.
-        final ExecutionObserver observer = executionObserver;
-        final Runnable onEnd = observer != null ? observer.started(exchange, orderKey) : null;
-        final String owner = exchange.getInput().getId();
-        boolean ended = false;
         try {
-            final ExecutionProbe probe = executionProbe;
-            if (probe == null) {
-                super.process(exchange);
-            } else {
-                probe.run(getFlowName(), exchange, 1, () -> super.process(exchange));
-            }
-            // The execution returned: it went through, was filtered, or its failure was handed to the error
-            // handling. An exception that escapes is not an end: the entry stays pending and is delivered again.
-            if (onEnd != null) {
-                onEnd.run();
-                ended = true;
-            }
-            // Terminal state (issue #70): super.process(...) returning at all - whether the
-            // pipeline actually succeeded, or a RuntimeException was caught and routed to a retry
-            // channel by AbstractProcessorNode's own exceptionHandler branch - means nothing more
-            // will ever act on this Exchange from here. Only a genuinely unhandled exception
-            // escaping all the way up here skips this line, leaving the entry pending for
-            // redelivery on restart - the correct at-least-once outcome.
-            if (entryId != null) {
-                durableInbox.acknowledge(entryId);
-            }
+            follow(exchange, orderKey, () -> {
+                final ExecutionProbe probe = executionProbe;
+                if (probe == null) {
+                    super.process(exchange);
+                } else {
+                    probe.run(getFlowName(), exchange, 1, () -> super.process(exchange));
+                }
+            }, () -> {
+                // Terminal state (issue #70): super.process(...) returning at all - whether the
+                // pipeline actually succeeded, or a RuntimeException was caught and routed to a retry
+                // channel by AbstractProcessorNode's own exceptionHandler branch - means nothing more
+                // will ever act on this Exchange from here. Only a genuinely unhandled exception
+                // escaping all the way up here skips this, leaving the entry pending for
+                // redelivery on restart - the correct at-least-once outcome.
+                if (entryId != null) {
+                    durableInbox.acknowledge(entryId);
+                }
+            });
         } finally {
-            // The key is let go by whoever ends the execution (see ExecutionTracker), which is not this thread when the
-            // exchange went to a retry. Here only when nobody will: an exception escaped the flow, or there is nothing
-            // that follows the execution. Letting go twice does nothing.
-            if (orderKey != null && !ended) {
-                keyFinished(orderKey, owner);
-            }
             if (previousCorrelationId != null) {
                 MDC.put(MDC_EXCHANGE_ID_KEY, previousCorrelationId);
             } else {
@@ -445,6 +440,36 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
         }
     }
 
+    /**
+     * Runs {@code body}, a whole execution of this flow on {@code exchange}, with what follows it: the barriers that
+     * await the flow, and the key held for it where the source orders. {@code afterwards} runs if it returned.
+     */
+    private void follow(ExchangeImpl exchange, String orderKey, Runnable body, Runnable afterwards) {
+        // Kept in locals: a plain sink can hand this same exchange to another flow, which has an execution, and a
+        // tracker, of its own.
+        final ExecutionObserver observer = executionObserver;
+        final Runnable onEnd = observer != null ? observer.started(exchange, orderKey) : null;
+        final String owner = exchange.getInput().getId();
+        boolean ended = false;
+        try {
+            body.run();
+            // The execution returned: it went through, was filtered, or its failure was handed to the error
+            // handling. An exception that escapes is not an end: the entry stays pending and is delivered again.
+            if (onEnd != null) {
+                onEnd.run();
+                ended = true;
+            }
+            afterwards.run();
+        } finally {
+            // The key is let go by whoever ends the execution (see ExecutionTracker), which is not this thread when the
+            // exchange went to a retry. Here only when nobody will: an exception escaped the flow, or there is nothing
+            // that follows the execution. Letting go twice does nothing.
+            if (orderKey != null && !ended) {
+                keyFinished(orderKey, owner);
+            }
+        }
+    }
+
     public static class PriorityExchange implements Comparable<PriorityExchange> {
 
         private final ExchangeImpl exchange;
@@ -454,35 +479,47 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
         private final Runnable resumeOnComplete;
         /** The key this exchange owns, once a source that orders admitted it (issue #156); {@code null} otherwise. */
         private final String orderKey;
+        /** Whether this resume is a run of its own rather than the rest of one (issue #233). */
+        private final boolean startsRun;
 
         public static PriorityExchange withMaxPriority(ExchangeImpl exchange) {
-            return new PriorityExchange(exchange, Integer.MIN_VALUE, null, null, null);
+            return new PriorityExchange(exchange, Integer.MIN_VALUE, null, null, null, false);
         }
 
         public static PriorityExchange withNormalPriority(ExchangeImpl exchange, long ticketNumber) {
-            return new PriorityExchange(exchange, ticketNumber, null, null, null);
+            return new PriorityExchange(exchange, ticketNumber, null, null, null, false);
         }
 
         static PriorityExchange forResumption(ExchangeImpl exchange, long ticketNumber, FlowNode target, Runnable onComplete) {
             return new PriorityExchange(exchange, ticketNumber, Objects.requireNonNull(target, "target is required and cannot be null"),
-                Objects.requireNonNull(onComplete, "onComplete is required and cannot be null"), null);
+                Objects.requireNonNull(onComplete, "onComplete is required and cannot be null"), null, false);
+        }
+
+        static PriorityExchange forNewRun(ExchangeImpl exchange, long ticketNumber, FlowNode target, Runnable onComplete) {
+            return new PriorityExchange(exchange, ticketNumber, Objects.requireNonNull(target, "target is required and cannot be null"),
+                Objects.requireNonNull(onComplete, "onComplete is required and cannot be null"), null, true);
         }
 
         private PriorityExchange(ExchangeImpl exchange, long priority, FlowNode resumeTarget, Runnable resumeOnComplete,
-                                 String orderKey) {
+                                 String orderKey, boolean startsRun) {
             this.exchange = exchange;
             this.priority = priority;
             this.resumeTarget = resumeTarget;
             this.resumeOnComplete = resumeOnComplete;
             this.orderKey = orderKey;
+            this.startsRun = startsRun;
         }
 
         PriorityExchange withOrderKey(String key) {
-            return new PriorityExchange(exchange, priority, resumeTarget, resumeOnComplete, key);
+            return new PriorityExchange(exchange, priority, resumeTarget, resumeOnComplete, key, startsRun);
         }
 
         String getOrderKey() {
             return orderKey;
+        }
+
+        boolean startsRun() {
+            return startsRun;
         }
 
         boolean isResumption() {

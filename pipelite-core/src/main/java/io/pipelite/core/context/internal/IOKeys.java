@@ -107,6 +107,9 @@ public class IOKeys {
     /** Set on an exchange handed to a flow to go on as the exchange it already is, and removed there. */
     public static final String CONTINUED_EXCHANGE_PROPERTY_NAME = "X-Continued-Exchange";
 
+    /** Set on the run of a resubmitted dead letter, to know if it was discarded (issue #233). */
+    public static final String RESUBMISSION_PROPERTY_NAME = "X-Resubmission";
+
     private IOKeys(){
     }
 }
