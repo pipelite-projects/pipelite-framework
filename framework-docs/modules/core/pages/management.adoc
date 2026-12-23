@@ -217,6 +217,44 @@ No figure is given for the time: on the machine used, each start of the JVM sett
 20 microseconds per message), also without this feature, and the runs made are too few to tell what recording adds.
 To measure it on your machine, run many forks (`-f 20`) with nothing else running.
 
+=== What each step did
+
+The start and the end of every step can be recorded too, to see where the time of an execution goes, where an exchange
+stopped or failed, and what a step changed:
+
+[source,java]
+----
+ExecutionJournal journal = management.recordExecutions(RecordingOptions.defaults().withStepEvents(true));
+
+StepEvents next = journal.stepEventsAfter(lastStepSequence, 500);
+----
+
+A `StepEvent` has the flow, the lineage, the attempt and the name of the step; its end adds the outcome, how long it
+took and, after a failure, the exception. A listener gets them in `onStep`.
+
+* The outcome is one of `COMPLETED`, `FILTERED`, `FAILED`, `WAITING` and `AGGREGATED`. A retry or a dead letter queue
+shows in the end of the run: the step that failed is `FAILED`.
+* A step ends when it hands the exchange over to the next one: its duration does not include what follows.
+* Step events have their own numbering and their own buffer, as large as the other, so that they do not push the
+execution events out of it.
+* A `split` step lasts as long as its elements, and each element has a run of its own that begins from that step.
+* With `withStepExchanges(true)` each event also has the headers and the payload, at the start those the step was given
+and at the end what it made, as they were at that moment. The <<_hiding_data,exchange mask>> applies when they are read.
+
+The thread that runs the step records its events: it does not wait for who reads them, but it does copy and render what
+is asked for, getters of the payload included. Ask for the exchanges while investigating. Memory allocated, with the
+same benchmark:
+
+[cols="2,1,1,1"]
+|===
+| |Execution events only |With step events |With step events and exchanges
+
+|One exchange per message, three steps |21.8 KB |23.1 KB |27.2 KB
+|One element of a `split` |6.23 KB |7.73 KB |15.6 KB
+|===
+
+The payloads of the benchmark are numbers: what is kept of yours weighs what it weighs.
+
 == Reading the exchanges
 
 The exchanges the flows are working on can be read, and the last ones that ended, when the recording asks for it:

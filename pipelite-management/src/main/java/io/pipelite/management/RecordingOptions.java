@@ -24,7 +24,8 @@ package io.pipelite.management;
  * @param finishedKept      how many of the runs that ended can still be read, from 0 to {@value #MAX_FINISHED}; their
  *                          exchanges, payload included, stay in memory
  */
-public record RecordingOptions(int capacity, boolean exchangeSnapshots, int finishedKept) {
+public record RecordingOptions(int capacity, boolean exchangeSnapshots, int finishedKept, boolean stepEvents,
+                               boolean stepExchanges) {
 
     public static final int DEFAULT_CAPACITY = 10_000;
     public static final int MAX_CAPACITY = 1_000_000;
@@ -38,6 +39,10 @@ public record RecordingOptions(int capacity, boolean exchangeSnapshots, int fini
             throw new IllegalArgumentException(
                 "The finished runs kept must be from 0 to " + MAX_FINISHED + ", not " + finishedKept);
         }
+        if (stepExchanges && !stepEvents) {
+            throw new IllegalArgumentException(
+                "The exchanges of the steps come with the step events: ask for them with withStepEvents(true)");
+        }
         if (finishedKept > 0 && !exchangeSnapshots) {
             throw new IllegalArgumentException("Finished runs are kept to read their exchanges: ask for them with "
                 + "withExchangeSnapshots(true)");
@@ -45,19 +50,36 @@ public record RecordingOptions(int capacity, boolean exchangeSnapshots, int fini
     }
 
     public static RecordingOptions defaults() {
-        return new RecordingOptions(DEFAULT_CAPACITY, false, 0);
+        return new RecordingOptions(DEFAULT_CAPACITY, false, 0, false, false);
     }
 
     public RecordingOptions withCapacity(int capacity) {
-        return new RecordingOptions(capacity, exchangeSnapshots, finishedKept);
+        return new RecordingOptions(capacity, exchangeSnapshots, finishedKept, stepEvents, stepExchanges);
     }
 
     public RecordingOptions withExchangeSnapshots(boolean exchangeSnapshots) {
-        return new RecordingOptions(capacity, exchangeSnapshots, finishedKept);
+        return new RecordingOptions(capacity, exchangeSnapshots, finishedKept, stepEvents, stepExchanges);
     }
 
     public RecordingOptions keepingFinished(int finishedKept) {
-        return new RecordingOptions(capacity, exchangeSnapshots, finishedKept);
+        return new RecordingOptions(capacity, exchangeSnapshots, finishedKept, stepEvents, stepExchanges);
+    }
+
+    /**
+     * Records the start and the end of every step too, in a buffer of their own that keeps as many events as
+     * {@link #capacity()}.
+     */
+    public RecordingOptions withStepEvents(boolean stepEvents) {
+        return new RecordingOptions(capacity, exchangeSnapshots, finishedKept, stepEvents, stepExchanges);
+    }
+
+    /**
+     * Keeps in each step event the headers and the payload as they were. They are copied and rendered by the thread
+     * that runs the step, which calls the getters of the payload, and they stay in memory as long as the event: ask for
+     * it while investigating.
+     */
+    public RecordingOptions withStepExchanges(boolean stepExchanges) {
+        return new RecordingOptions(capacity, exchangeSnapshots, finishedKept, stepEvents, stepExchanges);
     }
 
 }
