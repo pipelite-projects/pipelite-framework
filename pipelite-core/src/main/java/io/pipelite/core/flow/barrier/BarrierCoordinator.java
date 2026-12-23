@@ -44,6 +44,7 @@ import java.util.function.Supplier;
 import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.ExecutionRun;
 import io.pipelite.core.execution.internal.RunOutcome;
+import io.pipelite.core.execution.internal.LogContext;
 
 /**
  * What makes a waiting exchange go on, once the flows it awaits have completed (issue #150).
@@ -252,6 +253,7 @@ public final class BarrierCoordinator {
                 : node::proceed;
             final Consumer<ExchangeImpl> ending = resumed -> {
                 ExecutionRun.stepReached(waiter.nodeName(), resumed);
+                LogContext.step(waiter.flowName(), waiter.nodeName(), resumed);
                 action.accept(resumed);
                 final Runnable end = endOf(ExecutionTracker.of(resumed));
                 if (end != null) {
@@ -327,7 +329,7 @@ public final class BarrierCoordinator {
         } else {
             context.getSourceWorkerPool().execute(() -> {
                 try {
-                    target.process(exchange);
+                    LogContext.run(flow.getName(), exchange, () -> target.process(exchange));
                 } finally {
                     onComplete.run();
                 }

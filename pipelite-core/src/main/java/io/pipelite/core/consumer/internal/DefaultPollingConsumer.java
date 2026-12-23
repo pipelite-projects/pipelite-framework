@@ -30,6 +30,7 @@ import io.pipelite.spi.endpoint.Endpoint;
 import io.pipelite.core.exchange.internal.Lineage;
 import java.util.UUID;
 import io.pipelite.core.execution.internal.ExecutionProbe;
+import io.pipelite.core.execution.internal.LogContext;
 
 public non-sealed class DefaultPollingConsumer extends AbstractConsumer implements PollingConsumer, DurableInboxAware, IdempotencyKeyAware {
 
@@ -190,23 +191,27 @@ public non-sealed class DefaultPollingConsumer extends AbstractConsumer implemen
     @Override
     public void process(ExchangeImpl exchange) {
         if(next != null){
-            // Captured BEFORE dispatch, not read back off `exchange` after (issue #70) - same
-            // reasoning as EventDrivenConsumer#dispatchToNext: a downstream node can hand this
-            // exact Exchange instance to a DIFFERENT flow's consumer, whose own write-through
-            // hook would otherwise overwrite this property with its own entry id first.
-            final String entryId = exchange.getProperty(IOKeys.DURABLE_INBOX_ENTRY_ID_PROPERTY_NAME, String.class);
-            final ExecutionProbe probe = executionProbe;
-            if (probe == null) {
-                next.process(exchange);
-            } else {
-                probe.run(getFlowName(), exchange, 1, () -> next.process(exchange));
-            }
-            // Terminal state: next.process(...) returning at all means either success or a caught
-            // exception was already routed to a retry channel; only a genuinely unhandled
-            // exception skips this.
-            if (entryId != null) {
-                durableInbox.acknowledge(entryId);
-            }
+            LogContext.run(getFlowName(), exchange, () -> runFlow(exchange));
+        }
+    }
+
+    private void runFlow(ExchangeImpl exchange) {
+        // Captured BEFORE dispatch, not read back off `exchange` after (issue #70) - same
+        // reasoning as EventDrivenConsumer#dispatchToNext: a downstream node can hand this
+        // exact Exchange instance to a DIFFERENT flow's consumer, whose own write-through
+        // hook would otherwise overwrite this property with its own entry id first.
+        final String entryId = exchange.getProperty(IOKeys.DURABLE_INBOX_ENTRY_ID_PROPERTY_NAME, String.class);
+        final ExecutionProbe probe = executionProbe;
+        if (probe == null) {
+            next.process(exchange);
+        } else {
+            probe.run(getFlowName(), exchange, 1, () -> next.process(exchange));
+        }
+        // Terminal state: next.process(...) returning at all means either success or a caught
+        // exception was already routed to a retry channel; only a genuinely unhandled
+        // exception skips this.
+        if (entryId != null) {
+            durableInbox.acknowledge(entryId);
         }
     }
 

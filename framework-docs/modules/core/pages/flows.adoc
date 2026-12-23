@@ -86,3 +86,35 @@ PipeliteContext.stop()
   └─ ServiceManager.stopAll()
        └─ Orderly shutdown of all consumers
 ----
+
+== Following an exchange in the logs
+
+While the steps of a flow run, the framework keeps in the SLF4J MDC of the thread what they are working on. A log
+pattern that asks for these keys puts them on every line, those of the application included:
+
+[cols="1,3"]
+|===
+|Key |Value
+
+|`pipelite.executionId`
+|the execution: the same across the flows, the elements of a split and the retries of one piece of work
+
+|`pipelite.exchangeId`
+|the exchange in the flow: its own for each element of a split and for what an aggregate releases
+
+|`pipelite.flowName`
+|the flow
+
+|`pipelite.stepName`
+|the step that is running
+|===
+
+[source,xml]
+----
+<pattern>%d %-5level [%X{pipelite.executionId}] %X{pipelite.flowName}/%X{pipelite.stepName} - %msg%n</pattern>
+----
+
+The keys follow the exchange to whatever thread runs it, after a retry, a barrier or an aggregate too, and the thread
+gets back its own values when the run is over: a thread of the application that sends an exchange keeps its MDC as it
+was. A thread started by a step does not inherit them.
+

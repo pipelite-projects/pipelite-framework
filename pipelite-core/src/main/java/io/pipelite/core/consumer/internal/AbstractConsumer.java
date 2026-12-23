@@ -39,6 +39,12 @@ public abstract sealed class AbstractConsumer extends AbstractFlowNode implement
         this.endpoint = endpoint;
     }
 
+    // a consumer runs on the thread of whoever hands it an exchange, which is doing a step of its own
+    @Override
+    protected boolean isStep() {
+        return false;
+    }
+
     @Override
     public Endpoint getEndpoint() {
         return endpoint;

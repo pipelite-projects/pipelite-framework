@@ -25,6 +25,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.function.BooleanSupplier;
+import io.pipelite.core.execution.internal.LogContext;
 
 /**
  * {@code dispatcherCount} dispatcher threads, each draining {@code consumer}'s queue and handing
@@ -156,7 +157,7 @@ final class PooledDispatchStrategy implements DispatchStrategy {
                 return;
             }
             try {
-                target.process(exchange);
+                LogContext.run(consumer.getFlowName(), exchange, () -> target.process(exchange));
             } catch (Throwable t) {
                 if (logger.isErrorEnabled()) {
                     logger.error("Unhandled error dispatching an Exchange to an explicit target node", t);

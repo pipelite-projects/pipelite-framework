@@ -43,6 +43,7 @@ import java.util.Optional;
 import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.RunOutcome;
 import io.pipelite.core.context.internal.InternalPipeliteContext;
+import io.pipelite.core.execution.internal.LogContext;
 
 /**
  * Decides whether a failed message has exhausted its configured retry attempts. On exhaustion,
@@ -224,7 +225,10 @@ class RetryStrategyFilter implements Processor {
         // trace text, so the custom handler still has something meaningful to log.
         final Throwable reconstructedException = new RuntimeException(
             "Retry attempts exhausted - original stack trace:\n" + executionDump.getStackTrace());
-        exhaustionExceptionHandler.handleException(reconstructedException, recoveredExchange);
+        LogContext.run(executionDump.getFlowName(), recoveredExchange, () -> {
+            LogContext.step(executionDump.getFlowName(), executionDump.getFailedProcessor(), recoveredExchange);
+            exhaustionExceptionHandler.handleException(reconstructedException, recoveredExchange);
+        });
     }
 
     private ExchangeImpl tryDecodeExchange(FlowExecutionDump executionDump) {

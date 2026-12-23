@@ -38,6 +38,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import io.pipelite.core.execution.internal.ExecutionProbe;
+import io.pipelite.core.execution.internal.LogContext;
 
 /**
  * Looks after the aggregates on a schedule (issue #163): closes the groups whose time is over and releases them, or
@@ -170,7 +171,7 @@ public final class AggregateMaintenanceService extends AbstractService {
         } else {
             context.getSourceWorkerPool().execute(() -> {
                 try {
-                    recorded.process(exchange);
+                    LogContext.run(flow.getName(), exchange, () -> recorded.process(exchange));
                 } finally {
                     onComplete.run();
                 }
