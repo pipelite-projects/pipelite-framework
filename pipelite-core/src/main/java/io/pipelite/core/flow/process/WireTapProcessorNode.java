@@ -36,6 +36,7 @@ import io.pipelite.core.context.internal.DescribesConfiguration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import io.pipelite.core.context.internal.Addresses;
+import io.pipelite.core.execution.internal.LogContext;
 
 /**
  * Package-private since #82: construct via {@link ProcessorNodeFactory#wireTap(String)}.
@@ -72,6 +73,8 @@ class WireTapProcessorNode extends AbstractProcessorNode implements PipeliteCont
     @Override
     public void process(ExchangeImpl exchange) {
 
+        // the lines about the delivery are of this step, which begins here
+        LogContext.step(getFlowName(), getProcessorName(), exchange);
         try {
             pipeliteContext.supplyExchange(endpointURL, exchangeFactory.copyExchange(exchange));
         } catch (RuntimeException exception) {

@@ -39,6 +39,7 @@ import io.pipelite.spi.endpoint.Endpoint;
 import io.pipelite.spi.endpoint.EndpointProperties;
 import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.ExecutionProbeAware;
+import io.pipelite.core.execution.internal.LogContext;
 
 public class EventDrivenConsumerService extends AbstractService implements Consumer, ExchangeFactoryAware, SourceWorkerPoolAware, DurableInboxAware, IdempotencyKeyAware, ExecutionProbeAware {
 
@@ -204,7 +205,7 @@ public class EventDrivenConsumerService extends AbstractService implements Consu
                     "outside any concurrency budget", target.getProcessorName());
             }
             try {
-                target.process(exchange);
+                LogContext.run(eventDrivenConsumer.getFlowName(), exchange, () -> target.process(exchange));
             } finally {
                 onComplete.run();
             }

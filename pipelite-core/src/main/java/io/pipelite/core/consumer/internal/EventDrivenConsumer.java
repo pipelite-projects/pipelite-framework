@@ -25,7 +25,6 @@ import io.pipelite.core.flow.execution.inbox.DurableInbox;
 import io.pipelite.core.flow.execution.inbox.NoOpDurableInbox;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 
 import java.util.Map;
 import java.util.Objects;
@@ -37,6 +36,7 @@ import io.pipelite.core.exchange.internal.ExchangeFactory;
 import io.pipelite.core.exchange.internal.Lineage;
 import java.util.UUID;
 import io.pipelite.core.execution.internal.ExecutionProbe;
+import io.pipelite.core.execution.internal.LogContext;
 
 public class EventDrivenConsumer extends DefaultConsumer implements DurableInboxAware, IdempotencyKeyAware {
 
@@ -46,9 +46,7 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
 
     private static final int DEFAULT_QUEUE_SIZE = 20;
 
-    private static final String MDC_EXCHANGE_ID_KEY = "pipelite.exchangeId";
 
-    private static final String MDC_FLOW_NAME_KEY = "pipelite.flowName";
 
     // Debug-only (issue #70): identify a pending inbox entry without deserializing its
     // Java-serialized payload - exchangeId is the same value already written to
@@ -348,29 +346,17 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
             return;
         }
         final ExchangeImpl exchange = item.getExchange();
-        final String previousCorrelationId = MDC.get(MDC_EXCHANGE_ID_KEY);
-        final String previousFlowName = MDC.get(MDC_FLOW_NAME_KEY);
-        MDC.put(MDC_EXCHANGE_ID_KEY, Lineage.exchangeIdOf(exchange));
-        MDC.put(MDC_FLOW_NAME_KEY, getFlowName());
-        try {
-            if (item.startsRun()) {
-                follow(exchange, item.getOrderKey(), () -> item.getResumeTarget().process(exchange), () -> { });
-            } else {
-                item.getResumeTarget().process(exchange);
+        LogContext.run(getFlowName(), exchange, () -> {
+            try {
+                if (item.startsRun()) {
+                    follow(exchange, item.getOrderKey(), () -> item.getResumeTarget().process(exchange), () -> { });
+                } else {
+                    item.getResumeTarget().process(exchange);
+                }
+            } finally {
+                item.getResumeOnComplete().run();
             }
-        } finally {
-            if (previousCorrelationId != null) {
-                MDC.put(MDC_EXCHANGE_ID_KEY, previousCorrelationId);
-            } else {
-                MDC.remove(MDC_EXCHANGE_ID_KEY);
-            }
-            if (previousFlowName != null) {
-                MDC.put(MDC_FLOW_NAME_KEY, previousFlowName);
-            } else {
-                MDC.remove(MDC_FLOW_NAME_KEY);
-            }
-            item.getResumeOnComplete().run();
-        }
+        });
     }
 
     /**
@@ -395,10 +381,10 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
      * (issue #156): the key is held until the execution has really ended, see {@link ExecutionObserver}.
      */
     void dispatchToNext(ExchangeImpl exchange, String orderKey) {
-        final String previousCorrelationId = MDC.get(MDC_EXCHANGE_ID_KEY);
-        final String previousFlowName = MDC.get(MDC_FLOW_NAME_KEY);
-        MDC.put(MDC_EXCHANGE_ID_KEY, Lineage.exchangeIdOf(exchange));
-        MDC.put(MDC_FLOW_NAME_KEY, getFlowName());
+        LogContext.run(getFlowName(), exchange, () -> runFlow(exchange, orderKey));
+    }
+
+    private void runFlow(ExchangeImpl exchange, String orderKey) {
         // Captured BEFORE dispatch, not read back off `exchange` after (issue #70): a node
         // further down this flow's own chain (a plain, uncopied `.toSink("queue://...")` producer,
         // unlike e.g. WireTapProcessorNode, which deliberately taps a copy) can hand this exact
@@ -407,37 +393,24 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
         // verified as a real, reproduced bug (PipeliteFlowQueueIntegrationTest's origin-flow entry
         // silently never acknowledged), not a theoretical one.
         final String entryId = exchange.getProperty(IOKeys.DURABLE_INBOX_ENTRY_ID_PROPERTY_NAME, String.class);
-        try {
-            follow(exchange, orderKey, () -> {
-                final ExecutionProbe probe = executionProbe;
-                if (probe == null) {
-                    super.process(exchange);
-                } else {
-                    probe.run(getFlowName(), exchange, 1, () -> super.process(exchange));
-                }
-            }, () -> {
-                // Terminal state (issue #70): super.process(...) returning at all - whether the
-                // pipeline actually succeeded, or a RuntimeException was caught and routed to a retry
-                // channel by AbstractProcessorNode's own exceptionHandler branch - means nothing more
-                // will ever act on this Exchange from here. Only a genuinely unhandled exception
-                // escaping all the way up here skips this, leaving the entry pending for
-                // redelivery on restart - the correct at-least-once outcome.
-                if (entryId != null) {
-                    durableInbox.acknowledge(entryId);
-                }
-            });
-        } finally {
-            if (previousCorrelationId != null) {
-                MDC.put(MDC_EXCHANGE_ID_KEY, previousCorrelationId);
+        follow(exchange, orderKey, () -> {
+            final ExecutionProbe probe = executionProbe;
+            if (probe == null) {
+                super.process(exchange);
             } else {
-                MDC.remove(MDC_EXCHANGE_ID_KEY);
+                probe.run(getFlowName(), exchange, 1, () -> super.process(exchange));
             }
-            if (previousFlowName != null) {
-                MDC.put(MDC_FLOW_NAME_KEY, previousFlowName);
-            } else {
-                MDC.remove(MDC_FLOW_NAME_KEY);
+        }, () -> {
+            // Terminal state (issue #70): super.process(...) returning at all - whether the
+            // pipeline actually succeeded, or a RuntimeException was caught and routed to a retry
+            // channel by AbstractProcessorNode's own exceptionHandler branch - means nothing more
+            // will ever act on this Exchange from here. Only a genuinely unhandled exception
+            // escaping all the way up here skips this, leaving the entry pending for
+            // redelivery on restart - the correct at-least-once outcome.
+            if (entryId != null) {
+                durableInbox.acknowledge(entryId);
             }
-        }
+        });
     }
 
     /**

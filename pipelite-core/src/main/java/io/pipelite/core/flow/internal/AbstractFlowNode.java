@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import io.pipelite.core.execution.internal.ExecutionRun;
+import io.pipelite.core.execution.internal.LogContext;
 
 public abstract class AbstractFlowNode implements FlowNode {
 
@@ -173,6 +174,7 @@ public abstract class AbstractFlowNode implements FlowNode {
     /** For the report of the run (issue #194); a step that does not go through {@link #preProcessExchange} calls it. */
     protected final void stepReached(ExchangeImpl exchange) {
         ExecutionRun.stepReached(processorName, exchange);
+        LogContext.step(flowName, processorName, exchange);
     }
 
     protected final void handleFailure(RuntimeException exception, ExchangeImpl exchange) {
