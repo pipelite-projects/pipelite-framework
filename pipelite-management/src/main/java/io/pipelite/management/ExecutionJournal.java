@@ -30,6 +30,7 @@ import java.util.concurrent.locks.LockSupport;
 import io.pipelite.core.execution.internal.ExecutionRun;
 import java.util.List;
 import java.util.Optional;
+import io.pipelite.core.execution.internal.StepRecord;
 
 /**
  * What the flows of a context did, from the moment it was asked for with
@@ -45,7 +46,9 @@ public final class ExecutionJournal implements AutoCloseable {
 
     private final ExecutionProbe probe;
     private final RecordingOptions options;
-    private final EventBuffer buffer;
+    private final EventBuffer<ExecutionEvent> buffer;
+    // null unless the steps are asked for
+    private final EventBuffer<StepEvent> steps;
     private final Masking masking;
     private final PayloadRenderers renderers;
     // null unless the exchanges are asked for
@@ -57,7 +60,8 @@ public final class ExecutionJournal implements AutoCloseable {
     private ExecutionJournal(ExecutionProbe probe, RecordingOptions options, Masking masking, PayloadRenderers renderers) {
         this.probe = probe;
         this.options = options;
-        this.buffer = new EventBuffer(options.capacity());
+        this.buffer = new EventBuffer<>(options.capacity(), ExecutionEvent::sequence);
+        this.steps = options.stepEvents() ? new EventBuffer<>(options.capacity(), StepEvent::sequence) : null;
         this.masking = masking;
         this.renderers = renderers;
         this.exchanges = options.exchangeSnapshots() ? new ExchangeRegistry(options.finishedKept()) : null;
@@ -83,11 +87,34 @@ public final class ExecutionJournal implements AutoCloseable {
             throw new IllegalArgumentException("sequence cannot be negative and limit must be positive: "
                 + sequence + ", " + limit);
         }
-        final ExecutionEvents events = buffer.after(sequence, limit);
-        if (!masking.isSet()) {
-            return events;
+        final EventBuffer.Read<ExecutionEvent> read = buffer.after(sequence, limit);
+        return new ExecutionEvents(masking.isSet() ? read.events().stream().map(this::masked).toList() : read.events(),
+            read.missed());
+    }
+
+    /**
+     * Up to {@code limit} step events that follow {@code sequence}; {@code 0} to read from the oldest one kept. Their
+     * sequence is not the one of {@link #eventsAfter}.
+     *
+     * @throws IllegalStateException if the executions are recorded without step events
+     */
+    public StepEvents stepEventsAfter(long sequence, int limit) {
+        if (sequence < 0 || limit < 1) {
+            throw new IllegalArgumentException("sequence cannot be negative and limit must be positive: "
+                + sequence + ", " + limit);
         }
-        return new ExecutionEvents(events.events().stream().map(this::masked).toList(), events.missed());
+        final EventBuffer.Read<StepEvent> read = steps().after(sequence, limit);
+        return new StepEvents(masking.isSet() ? read.events().stream().map(this::masked).toList() : read.events(),
+            read.missed());
+    }
+
+    /**
+     * The sequence of the newest step event; {@code 0} if there is none.
+     *
+     * @throws IllegalStateException if the executions are recorded without step events
+     */
+    public long lastStepSequence() {
+        return steps().lastSequence();
     }
 
     /** The sequence of the newest event, to read only what comes from now on; {@code 0} if there is none. */
@@ -138,7 +165,8 @@ public final class ExecutionJournal implements AutoCloseable {
         Preconditions.state(!closed, "The journal is closed");
         listeners.computeIfAbsent(listener, added -> {
             final long from = buffer.lastSequence();
-            final Thread thread = new Thread(() -> deliver(added, from),
+            final long fromStep = steps == null ? 0 : steps.lastSequence();
+            final Thread thread = new Thread(() -> deliver(added, from, fromStep),
                 "pipelite-execution-listener-" + listenerThreads.incrementAndGet());
             thread.setDaemon(true);
             thread.start();
@@ -161,28 +189,50 @@ public final class ExecutionJournal implements AutoCloseable {
         listeners.keySet().forEach(this::removeListener);
     }
 
-    private void deliver(ExecutionListener listener, long from) {
+    private void deliver(ExecutionListener listener, long from, long fromStep) {
         final Thread current = Thread.currentThread();
         long read = from;
+        long readStep = fromStep;
         while (listeners.get(listener) == current) {
-            final ExecutionEvents next = buffer.after(read, LISTENER_BATCH);
-            if (next.events().isEmpty()) {
+            final List<ExecutionEvent> next = buffer.after(read, LISTENER_BATCH).events();
+            final List<StepEvent> nextSteps =
+                steps == null ? List.of() : steps.after(readStep, LISTENER_BATCH).events();
+            if (next.isEmpty() && nextSteps.isEmpty()) {
                 LockSupport.parkNanos(LISTENER_PAUSE_NANOS);
                 continue;
             }
-            for (ExecutionEvent event : next.events()) {
+            for (ExecutionEvent event : next) {
                 if (listeners.get(listener) != current) {
                     return;
                 }
-                try {
-                    listener.onEvent(masked(event));
-                } catch (Throwable failure) {
-                    // whatever it throws, the listener is told of the following events
-                    sysLogger.warn("An execution listener failed on event {}", event.sequence(), failure);
-                }
+                tell(() -> listener.onEvent(masked(event)), "event", event.sequence());
                 read = event.sequence();
             }
+            for (StepEvent event : nextSteps) {
+                if (listeners.get(listener) != current) {
+                    return;
+                }
+                tell(() -> listener.onStep(masked(event)), "step event", event.sequence());
+                readStep = event.sequence();
+            }
         }
+    }
+
+    // whatever it throws, the listener is told of the following events
+    private static void tell(Runnable call, String what, long sequence) {
+        try {
+            call.run();
+        } catch (Throwable failure) {
+            sysLogger.warn("An execution listener failed on {} {}", what, sequence, failure);
+        }
+    }
+
+    private EventBuffer<StepEvent> steps() {
+        if (steps == null) {
+            throw new IllegalStateException(
+                "The steps are not recorded: record the executions with withStepEvents(true)");
+        }
+        return steps;
     }
 
     private ExchangeRegistry exchanges() {
@@ -213,6 +263,17 @@ public final class ExecutionJournal implements AutoCloseable {
             masking.failureText(event.exceptionMessage()));
     }
 
+    private StepEvent masked(StepEvent event) {
+        if (!masking.isSet()) {
+            return event;
+        }
+        final StepExchange exchange = event.exchange() == null ? null : new StepExchange(
+            masking.headers(event.exchange().headers()), masking.payload(event.exchange().payload()));
+        return new StepEvent(event.sequence(), event.type(), event.time(), event.flowName(), event.lineage(),
+            event.attempt(), event.step(), event.outcome(), event.duration(), exchange, event.exceptionType(),
+            event.exceptionMessage() == null ? null : masking.failureText(event.exceptionMessage()));
+    }
+
     private final class Sink implements ExecutionSink {
 
         @Override
@@ -237,6 +298,25 @@ public final class ExecutionJournal implements AutoCloseable {
                 record.time(), record.flowName(), ids, record.attempt(),
                 record.isStart() ? null : ExecutionOutcome.valueOf(record.outcome().name()),
                 record.duration(), record.lastStep(), record.exceptionType(), record.exceptionMessage()));
+        }
+
+        @Override
+        public boolean recordsSteps() {
+            return steps != null;
+        }
+
+        @Override
+        public void step(StepRecord record) {
+            // read now: what the record refers to is the running exchange
+            final StepExchange exchange = options.stepExchanges()
+                ? new StepExchange(ExchangeReading.headersOf(record.exchange()), renderers.render(record.payload()))
+                : null;
+            final ExchangeLineage ids = ExchangeReading.lineageOf(record.lineage());
+            steps.add(sequence -> new StepEvent(sequence,
+                record.isStart() ? ExecutionEventType.STARTED : ExecutionEventType.ENDED,
+                record.time(), record.flowName(), ids, record.attempt(), record.step(),
+                record.isStart() ? null : ExecutionOutcome.valueOf(record.outcome().name()),
+                record.duration(), exchange, record.exceptionType(), record.exceptionMessage()));
         }
 
         private ExecutionJournal journal() {

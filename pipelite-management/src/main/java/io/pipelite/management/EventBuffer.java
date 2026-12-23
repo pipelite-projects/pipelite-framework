@@ -20,50 +20,58 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.LongFunction;
+import java.util.function.ToLongFunction;
 
 /**
  * The last events, in a ring: the threads that run the flows write without waiting for each other or for who reads.
  */
-final class EventBuffer {
+final class EventBuffer<E> {
 
-    private final AtomicReferenceArray<ExecutionEvent> slots;
+    private final AtomicReferenceArray<E> slots;
+    private final ToLongFunction<E> sequenceOf;
     private final AtomicLong lastSequence = new AtomicLong();
 
-    EventBuffer(int capacity) {
+    /** What was read: the events, and whether some that followed the sequence asked for were already overwritten. */
+    record Read<E>(List<E> events, boolean missed) {
+    }
+
+    EventBuffer(int capacity, ToLongFunction<E> sequenceOf) {
         this.slots = new AtomicReferenceArray<>(capacity);
+        this.sequenceOf = sequenceOf;
     }
 
     /** Stores the event {@code created} makes of the sequence it is given. */
-    void add(LongFunction<ExecutionEvent> created) {
+    void add(LongFunction<E> created) {
         final long sequence = lastSequence.incrementAndGet();
-        final ExecutionEvent event = created.apply(sequence);
+        final E event = created.apply(sequence);
         // A writer that was held up must not take the slot back from a newer event
         slots.accumulateAndGet(slotOf(sequence), event,
-            (current, candidate) -> current == null || current.sequence() < candidate.sequence() ? candidate : current);
+            (current, candidate) -> current == null || sequenceOf.applyAsLong(current) < sequenceOf.applyAsLong(candidate)
+                ? candidate : current);
     }
 
     long lastSequence() {
         return lastSequence.get();
     }
 
-    ExecutionEvents after(long sequence, int limit) {
+    Read<E> after(long sequence, int limit) {
         final long last = lastSequence.get();
         final long first = Math.max(sequence + 1, last - slots.length() + 1);
         boolean missed = first > sequence + 1;
-        final List<ExecutionEvent> events = new ArrayList<>();
+        final List<E> events = new ArrayList<>();
         for (long next = first; next <= last && events.size() < limit; next++) {
-            final ExecutionEvent event = slots.get(slotOf(next));
-            if (event == null || event.sequence() < next) {
+            final E event = slots.get(slotOf(next));
+            if (event == null || sequenceOf.applyAsLong(event) < next) {
                 // still being written: what follows waits for it, so that nothing is skipped
                 break;
             }
-            if (event.sequence() > next) {
+            if (sequenceOf.applyAsLong(event) > next) {
                 missed = true;
             } else {
                 events.add(event);
             }
         }
-        return new ExecutionEvents(events, missed);
+        return new Read<>(events, missed);
     }
 
     private int slotOf(long sequence) {

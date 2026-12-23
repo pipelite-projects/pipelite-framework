@@ -33,7 +33,7 @@ public class EventBufferTest {
 
     @Test
     public void whileManyThreadsWrite_aReaderGetsTheEventsInOrderAndIsToldOfTheOnesItMissed() throws Exception {
-        final EventBuffer buffer = new EventBuffer(256);
+        final EventBuffer<ExecutionEvent> buffer = new EventBuffer<>(256, ExecutionEvent::sequence);
         final ExecutorService writers = Executors.newFixedThreadPool(WRITERS);
         final CountDownLatch start = new CountDownLatch(1);
         final List<Future<?>> written = new ArrayList<>();
@@ -52,7 +52,7 @@ public class EventBufferTest {
         final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
         long read = 0;
         while (read < total && System.nanoTime() < deadline) {
-            final ExecutionEvents next = buffer.after(read, 100);
+            final EventBuffer.Read<ExecutionEvent> next = buffer.after(read, 100);
             for (ExecutionEvent event : next.events()) {
                 Assert.assertTrue("in order", event.sequence() > read);
                 Assert.assertTrue("no gap without saying it", next.missed() || event.sequence() == read + 1);
@@ -65,7 +65,7 @@ public class EventBufferTest {
         writers.shutdown();
 
         Assert.assertEquals(total, read);
-        final ExecutionEvents kept = buffer.after(0, 1000);
+        final EventBuffer.Read<ExecutionEvent> kept = buffer.after(0, 1000);
         Assert.assertEquals(256, kept.events().size());
         Assert.assertEquals(total - 255, kept.events().get(0).sequence());
     }

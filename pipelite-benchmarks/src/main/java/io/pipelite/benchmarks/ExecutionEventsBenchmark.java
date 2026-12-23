@@ -62,7 +62,7 @@ public class ExecutionEventsBenchmark {
 
     private static final int BATCH = 1000;
 
-    @Param({"off", "on", "snapshots"})
+    @Param({"off", "on", "snapshots", "steps", "stepExchanges"})
     public String recording;
 
     private ConfigurablePipeliteContext context;
@@ -95,7 +95,7 @@ public class ExecutionEventsBenchmark {
             .process("third", count)
             .build());
         if (!"off".equals(recording)) {
-            Recording.start(context, "snapshots".equals(recording));
+            Recording.start(context, recording);
         }
         context.start();
     }
@@ -128,10 +128,14 @@ public class ExecutionEventsBenchmark {
     /** Apart, so that the classes of the management module are loaded only when it is used. */
     private static final class Recording {
 
-        private static void start(ConfigurablePipeliteContext context, boolean snapshots) {
-            PipeliteManagement.of(context).recordExecutions(snapshots
-                ? RecordingOptions.defaults().withExchangeSnapshots(true).keepingFinished(100)
-                : RecordingOptions.defaults());
+        private static void start(ConfigurablePipeliteContext context, String recording) {
+            final RecordingOptions defaults = RecordingOptions.defaults();
+            PipeliteManagement.of(context).recordExecutions(switch (recording) {
+                case "snapshots" -> defaults.withExchangeSnapshots(true).keepingFinished(100);
+                case "steps" -> defaults.withStepEvents(true);
+                case "stepExchanges" -> defaults.withStepEvents(true).withStepExchanges(true);
+                default -> defaults;
+            });
         }
 
     }

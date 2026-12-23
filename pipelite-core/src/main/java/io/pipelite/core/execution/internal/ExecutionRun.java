@@ -20,6 +20,8 @@ import io.pipelite.core.exchange.internal.Lineage;
 
 import java.time.Duration;
 import java.time.Instant;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The run of a flow that the current thread is doing, while it is reported: the steps and the error handling tell it
@@ -28,6 +30,8 @@ import java.time.Instant;
 public final class ExecutionRun {
 
     private static final ThreadLocal<ExecutionRun> CURRENT = new ThreadLocal<>();
+
+    private static final Logger sysLogger = LoggerFactory.getLogger(ExecutionRun.class);
 
     private final ExecutionSink sink;
     private final String flowName;
@@ -42,6 +46,12 @@ public final class ExecutionRun {
     private String exceptionType;
     private String exceptionMessage;
 
+    // the step that has begun and not ended, followed only when the steps are asked for
+    private final boolean stepsRecorded;
+    private String openStep;
+    private ExchangeImpl openExchange;
+    private long openedNanos;
+
     private ExecutionRun(ExecutionSink sink, String flowName, ExchangeImpl exchange, int attempt) {
         this.sink = sink;
         this.flowName = flowName;
@@ -49,6 +59,7 @@ public final class ExecutionRun {
         this.lineage = Lineage.of(exchange);
         this.attempt = attempt;
         this.startedAt = Instant.now();
+        this.stepsRecorded = sink.recordsSteps();
     }
 
     public String flowName() {
@@ -96,6 +107,9 @@ public final class ExecutionRun {
             run.fail(escaped);
             throw escaped;
         } finally {
+            if (run.openStep != null) {
+                run.closeLastStep();
+            }
             if (outer != null) {
                 CURRENT.set(outer);
             } else {
@@ -124,6 +138,9 @@ public final class ExecutionRun {
     public static void stepReached(String step, ExchangeImpl exchange) {
         final ExecutionRun run = CURRENT.get();
         if (run != null) {
+            if (run.stepsRecorded) {
+                run.handOver(step, exchange);
+            }
             run.lastStep = step;
             run.exchange = exchange;
         }
@@ -142,6 +159,60 @@ public final class ExecutionRun {
         if (run != null) {
             run.lastStep = step;
             run.fail(failure);
+            if (run.stepsRecorded) {
+                run.closeFailed(step);
+            }
+        }
+    }
+
+    // the step that was running handed over: what the next one is given is what it made
+    private void handOver(String step, ExchangeImpl next) {
+        if (openStep != null) {
+            close(RunOutcome.COMPLETED, next, next.getInputPayloadAs(Object.class), null, null);
+        }
+        openStep = step;
+        openExchange = next;
+        openedNanos = System.nanoTime();
+        report(new StepRecord(Instant.now(), flowName, lineage, attempt, step, null, null, next,
+            next.getInputPayloadAs(Object.class), null, null));
+    }
+
+    // before the error handling, so that the time of the step is its own
+    private void closeFailed(String step) {
+        if (!step.equals(openStep)) {
+            handOver(step, exchange);
+        }
+        close(RunOutcome.FAILED, openExchange, openExchange.getInputPayloadAs(Object.class), exceptionType,
+            exceptionMessage);
+    }
+
+    // no step followed: how the run ended says how this one did
+    private void closeLastStep() {
+        final RunOutcome ended = switch (outcome) {
+            case COMPLETED, FILTERED, WAITING, AGGREGATED -> outcome;
+            case FAILED, RETRYING, DEAD_LETTERED -> RunOutcome.FAILED;
+        };
+        final Object made = openExchange.getOutput() != null && openExchange.getOutput().getPayload() != null
+            ? openExchange.getOutput().getPayload()
+            : openExchange.getInputPayloadAs(Object.class);
+        close(ended, openExchange, made, ended == RunOutcome.FAILED ? exceptionType : null,
+            ended == RunOutcome.FAILED ? exceptionMessage : null);
+    }
+
+    private void close(RunOutcome ended, ExchangeImpl with, Object payload, String type, String message) {
+        final String step = openStep;
+        openStep = null;
+        openExchange = null;
+        report(new StepRecord(Instant.now(), flowName, lineage, attempt, step, ended,
+            Duration.ofNanos(System.nanoTime() - openedNanos), with, payload, type, message));
+    }
+
+    // what listens to the steps never fails them
+    private void report(StepRecord record) {
+        try {
+            sink.step(record);
+        } catch (RuntimeException | StackOverflowError failure) {
+            sysLogger.warn("Unable to record what a step of flow '{}' did", flowName, failure);
         }
     }
 
