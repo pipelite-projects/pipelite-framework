@@ -136,6 +136,9 @@ xref:core:management.adoc#_the_inbox[Management].
 read with their headers, and removed. Their payload is asked for on its own and comes as readable text (JSON, XML, plain
 text or base64). A repository of the application offers this by implementing
 `BrowsableDeadLetterQueueRepository`. See xref:core:management.adoc#_the_dead_letter_queue[Management].
+* *Status of pools, queues and endpoints.* Through `pipelite-management` a management tool reads how busy the workers
+and the queues of the flows are, and whether the endpoints work; an adapter says it by implementing `StatusReporting`,
+as the Kafka one does. See xref:core:management.adoc#_the_status_of_pools_queues_and_endpoints[Management].
 * *Aggregate.* A flow can hold the exchanges that reach a step in groups and let one exchange go on, built from the
 group, with `.aggregate(...)`: `.aggregate(name)` puts back together the elements of the nearest `split`, and
 `.aggregate(name, a -> ...)` groups by a key, a number and a time, for a batch of exchanges passed on in a block.

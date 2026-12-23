@@ -40,6 +40,10 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import io.pipelite.spi.endpoint.EndpointStatus;
+import io.pipelite.spi.endpoint.StatusReporting;
+import org.apache.kafka.common.TopicPartition;
+import java.util.Set;
 
 /**
  * The {@code kafka://<topic>} source of a flow: a thread of its own polls the topic, hands every record to
@@ -54,11 +58,17 @@ import java.util.concurrent.TimeUnit;
  * The thread owns the Kafka consumer, which is not thread-safe, and closes it when it ends: a consumer
  * left open kept its place in the consumer group until the broker timed it out.
  */
-final class KafkaSource implements EventSource {
+final class KafkaSource implements EventSource, StatusReporting {
 
     static final long DEFAULT_PERIOD = 100L;
 
     private static final long SHUTDOWN_TIMEOUT_MILLIS = 10_000L;
+
+    /** How often the brokers are asked whether they are there, and how long their answer is waited for. */
+    private static final Duration CHECK_PERIOD = Duration.ofSeconds(10);
+    private static final Duration CHECK_TIMEOUT = Duration.ofSeconds(2);
+    private static final String CONNECTION_COUNT_GROUP = "consumer-metrics";
+    private static final String CONNECTION_COUNT = "connection-count";
 
     private final Logger sysLogger = LoggerFactory.getLogger(getClass());
 
@@ -72,6 +82,9 @@ final class KafkaSource implements EventSource {
     private volatile SourceContext context;
     private volatile boolean nonScalarKeyReported;
     private Thread thread;
+    private volatile EndpointStatus status = EndpointStatus.unknown();
+    private Duration checkPeriod = CHECK_PERIOD;
+    private long nextCheck;
 
     KafkaSource(KafkaChannelConfiguration configuration, Endpoint endpoint) {
         Preconditions.notNull(configuration, "configuration is required and cannot be null");
@@ -110,20 +123,61 @@ final class KafkaSource implements EventSource {
         }
     }
 
+    @Override
+    public EndpointStatus getStatus() {
+        return status;
+    }
+
+    /**
+     * A broker that cannot be reached raises nothing: the polls just return no record. Every now and then the brokers
+     * are therefore asked something that needs an answer.
+     */
+    void checkConnection() {
+        if (System.nanoTime() - nextCheck < 0) {
+            return;
+        }
+        nextCheck = System.nanoTime() + checkPeriod.toNanos();
+        final Set<TopicPartition> assignment = kafkaConsumer.assignment();
+        if (!assignment.isEmpty()) {
+            kafkaConsumer.endOffsets(assignment, CHECK_TIMEOUT);
+            status = status.asUp();
+            return;
+        }
+        // nothing assigned yet, or nothing left for this consumer: what is known is whether it is connected at all
+        kafkaConsumer.metrics().entrySet().stream()
+            .filter(metric -> CONNECTION_COUNT.equals(metric.getKey().name())
+                && CONNECTION_COUNT_GROUP.equals(metric.getKey().group()))
+            .findFirst()
+            .ifPresent(metric -> status = ((Number) metric.getValue().metricValue()).doubleValue() > 0
+                ? status.asUp()
+                : status.asDown("There is no connection to the brokers"));
+    }
+
+    // Test seam: a test does not wait the real period between two checks.
+    void setCheckPeriodForTest(Duration period) {
+        this.checkPeriod = period;
+    }
+
     private void pollLoop() {
         try {
+            // the first check comes a period after the start: until then there may be no connection just because
+            // there was no time to make it
+            nextCheck = System.nanoTime() + checkPeriod.toNanos();
             kafkaConsumer.subscribe(Collections.singleton(topicName));
             while (context.isRunning()) {
                 try {
                     final ConsumerRecords<?, ?> records = kafkaConsumer.poll(pollDuration);
                     if (!records.isEmpty()) {
+                        status = status.asUp();
                         processBatch(records);
                     }
+                    checkConnection();
                 } catch (WakeupException wakeup) {
                     if (context.isRunning()) {
                         sysLogger.error("Unexpected wakeup of the Kafka consumer", wakeup);
                     }
                 } catch (Throwable t) {
+                    status = status.asDown(t.getClass().getSimpleName() + ": " + t.getMessage());
                     if (sysLogger.isErrorEnabled()) {
                         sysLogger.error("Unhandled error in the Kafka poll loop", t);
                     }

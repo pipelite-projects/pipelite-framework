@@ -482,3 +482,41 @@ next start.
 * The inbox can be read once the context has started, while the flows work.
 * The entries that could not be read back after a restart are kept apart and are not given here.
 
+== The status of pools, queues and endpoints
+
+An application can be up while it is not consuming: its workers are all busy, or a broker cannot be reached. Three
+readings, cheap enough for a health check that runs every few seconds, say which:
+
+[cols="1,3"]
+|===
+|Method |What it returns
+
+|`getPoolStatuses()`
+|The thread pools shared by the flows: size, active threads, work waiting, work rejected. Today there is one,
+`source-workers`, for the sources with a `concurrency` greater than one.
+
+|`getFlowQueueStatuses()`
+|The queue of each flow: the exchanges waiting, how many can wait before senders are made to wait, and whether they are
+being made to wait now.
+
+|`getEndpointStatuses()`
+|For the sources of the flows and the endpoints they end with, whether they work: `UP`, `DOWN` or `UNKNOWN`, since when,
+and the last error.
+|===
+
+Only the adapters that can tell report a status, and the others are not listed. Today it is Kafka:
+
+* a source is checked every ten seconds, by asking the brokers for the end offsets of the partitions it reads, or, with
+no partition assigned, by looking at whether it is connected to them at all;
+* a sink is `UNKNOWN` until it has sent a record, and then says how the last one went.
+
+The endpoints an exchange is sent to on the way, with `toRoute`, `toRecipientList` or `wireTap`, are not listed.
+
+An adapter of your own reports its status by implementing `StatusReporting` in its `Source` or `Producer`:
+
+[source,java]
+----
+public EndpointStatus getStatus() {
+    return status;   // kept by the adapter: status = status.asUp(), status = status.asDown("...")
+}
+----

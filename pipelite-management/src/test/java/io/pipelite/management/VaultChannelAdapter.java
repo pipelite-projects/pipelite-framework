@@ -26,6 +26,8 @@ import io.pipelite.spi.endpoint.EndpointURL;
 import io.pipelite.spi.endpoint.Producer;
 
 import java.util.List;
+import io.pipelite.spi.endpoint.EndpointStatus;
+import io.pipelite.spi.endpoint.StatusReporting;
 
 /**
  * A test channel adapter, registered as {@code vault://}: its sink has headers to propagate, a setting that can be
@@ -48,6 +50,22 @@ public class VaultChannelAdapter implements ChannelAdapter {
         }
     }
 
+    /** A producer that says whether it works: up once it has sent something. */
+    private static final class VaultProducer implements Producer, StatusReporting {
+
+        private volatile EndpointStatus status = EndpointStatus.unknown();
+
+        @Override
+        public void produce(Exchange exchange) {
+            status = status.asUp();
+        }
+
+        @Override
+        public EndpointStatus getStatus() {
+            return status;
+        }
+    }
+
     @Override
     public SinkConfigurer newSinkConfigurer() {
         return new VaultSinkConfigurer();
@@ -64,8 +82,7 @@ public class VaultChannelAdapter implements ChannelAdapter {
 
             @Override
             public Producer createProducer() {
-                return (Exchange exchange) -> {
-                };
+                return new VaultProducer();
             }
 
             @Override

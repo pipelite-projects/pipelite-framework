@@ -33,9 +33,11 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
 import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.ExecutionProbeAware;
+import io.pipelite.core.consumer.internal.QueuedConsumer;
 
 /** The consumer of a flow fed by a {@link PollingSource}: the schedule is the framework's. */
-final class PollingSourceService extends ScheduledPollingConsumerService implements ExchangeFactoryAware, HeaderPropagationAware, ExecutionProbeAware {
+final class PollingSourceService extends ScheduledPollingConsumerService implements ExchangeFactoryAware, HeaderPropagationAware, ExecutionProbeAware,
+    QueuedConsumer {
 
     private final PollingSource source;
     private final PollingSourceConsumer consumer;
@@ -70,6 +72,21 @@ final class PollingSourceService extends ScheduledPollingConsumerService impleme
     @Override
     public void setHeaderSelection(HeaderSelection headerSelection) {
         consumer.setHeaderSelection(headerSelection);
+    }
+
+    @Override
+    public int queuedExchanges() {
+        return consumer.queuedExchanges();
+    }
+
+    @Override
+    public int queueCapacity() {
+        return consumer.queueCapacity();
+    }
+
+    @Override
+    public boolean isBackPressured() {
+        return consumer.isBackPressured();
     }
 
     @Override

@@ -41,7 +41,7 @@ import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.ExecutionProbeAware;
 import io.pipelite.core.execution.internal.LogContext;
 
-public class EventDrivenConsumerService extends AbstractService implements Consumer, ExchangeFactoryAware, SourceWorkerPoolAware, DurableInboxAware, IdempotencyKeyAware, ExecutionProbeAware {
+public class EventDrivenConsumerService extends AbstractService implements Consumer, ExchangeFactoryAware, SourceWorkerPoolAware, DurableInboxAware, IdempotencyKeyAware, ExecutionProbeAware, QueuedConsumer {
 
     private static final String DEFAULT_ROLE = "event";
     private static final long SHUTDOWN_TIMEOUT_MILLIS = 30_000L;
@@ -85,6 +85,21 @@ public class EventDrivenConsumerService extends AbstractService implements Consu
         // constructor returns) — but threadFactory.newThread(...) itself is only actually
         // invoked later, in doStart(), by which time it is.
         threadFactory = new DefaultThreadFactory(role, () -> FlowNameAbbreviator.abbreviate(eventDrivenConsumer.getFlowName()));
+    }
+
+    @Override
+    public int queuedExchanges() {
+        return eventDrivenConsumer.queuedExchanges();
+    }
+
+    @Override
+    public int queueCapacity() {
+        return eventDrivenConsumer.queueCapacity();
+    }
+
+    @Override
+    public boolean isBackPressured() {
+        return eventDrivenConsumer.isBackPressured();
     }
 
     @Override

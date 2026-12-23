@@ -38,7 +38,8 @@ import java.util.UUID;
 import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.LogContext;
 
-public class EventDrivenConsumer extends DefaultConsumer implements DurableInboxAware, IdempotencyKeyAware {
+public class EventDrivenConsumer extends DefaultConsumer implements DurableInboxAware, IdempotencyKeyAware,
+    QueuedConsumer {
 
     private final Logger sysLogger = LoggerFactory.getLogger(getClass());
 
@@ -151,6 +152,21 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
         if (admission != null) {
             admission.reserve(key, owner);
         }
+    }
+
+    @Override
+    public int queuedExchanges() {
+        return pending();
+    }
+
+    @Override
+    public int queueCapacity() {
+        return pressureGate.getHighWatermark();
+    }
+
+    @Override
+    public boolean isBackPressured() {
+        return pressureGate.isPressured();
     }
 
     /**
