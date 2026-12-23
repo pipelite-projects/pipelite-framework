@@ -68,7 +68,8 @@ shared workers keeps one busy: stop the flows that send to it too, if it is to b
 |Refused with an `IllegalStateException`.
 
 |A Kafka source
-|Its consumer is closed, and leaves its group. A new one reads on from the committed offsets.
+|Its consumer is closed, and leaves its group. A new one reads on from the committed offsets: the records it was
+handing over while it stopped may be read again.
 
 |An HTTP source
 |Requests are answered with `500`.
