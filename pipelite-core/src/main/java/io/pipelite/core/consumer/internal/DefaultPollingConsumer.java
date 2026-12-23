@@ -94,6 +94,11 @@ public non-sealed class DefaultPollingConsumer extends AbstractConsumer implemen
         return pressureGate.isPressured();
     }
 
+    /** While open, whoever sends to this consumer is not made to wait. */
+    public void openPressureGate(boolean open) {
+        pressureGate.setOpen(open);
+    }
+
     @Override
     public ExchangeImpl receive() {
         synchronized (LOCK){

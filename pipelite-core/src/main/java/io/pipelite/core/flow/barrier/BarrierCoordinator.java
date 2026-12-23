@@ -45,6 +45,7 @@ import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.ExecutionRun;
 import io.pipelite.core.execution.internal.RunOutcome;
 import io.pipelite.core.execution.internal.LogContext;
+import io.pipelite.core.flow.control.internal.FlowControl;
 
 /**
  * What makes a waiting exchange go on, once the flows it awaits have completed (issue #150).
@@ -327,13 +328,13 @@ public final class BarrierCoordinator {
         if (flow.isConsumerOfType(EventDrivenConsumerService.class)) {
             flow.getConsumerAs(EventDrivenConsumerService.class).resumeAt(target, exchange, onComplete);
         } else {
-            context.getSourceWorkerPool().execute(() -> {
+            context.getSourceWorkerPool().execute(() -> FlowControl.runUnlessStopped(flow, () -> {
                 try {
                     LogContext.run(flow.getName(), exchange, () -> target.process(exchange));
                 } finally {
                     onComplete.run();
                 }
-            });
+            }));
         }
     }
 

@@ -79,6 +79,12 @@ public interface InternalPipeliteContext extends PipeliteContext {
      */
     <T> T getExtension(Class<T> type, java.util.function.Supplier<? extends T> created);
 
+    /** What stops and starts single flows (issue #197). */
+    io.pipelite.core.flow.control.internal.FlowControl getFlowControl();
+
+    /** Whether the context is running. */
+    io.pipelite.core.flow.control.internal.RunState getRunState();
+
     /** Where the runs of the flows are reported, when a management tool asks for them (issue #194). */
     io.pipelite.core.execution.internal.ExecutionProbe getExecutionProbe();
 

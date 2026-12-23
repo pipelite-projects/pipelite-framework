@@ -34,11 +34,14 @@ import java.util.concurrent.ThreadFactory;
 import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.ExecutionProbeAware;
 import io.pipelite.core.consumer.internal.QueuedConsumer;
+import io.pipelite.core.flow.control.internal.FlowGate;
+import io.pipelite.core.flow.control.internal.Suspendable;
 
 /** The consumer of a flow fed by a {@link PollingSource}: the schedule is the framework's. */
 final class PollingSourceService extends ScheduledPollingConsumerService implements ExchangeFactoryAware, HeaderPropagationAware, ExecutionProbeAware,
-    QueuedConsumer {
+    QueuedConsumer, Suspendable {
 
+    private final FlowGate gate = new FlowGate();
     private final PollingSource source;
     private final PollingSourceConsumer consumer;
     private final ThreadFactory threadFactory;
@@ -87,6 +90,27 @@ final class PollingSourceService extends ScheduledPollingConsumerService impleme
     @Override
     public boolean isBackPressured() {
         return consumer.isBackPressured();
+    }
+
+    /** A stopped flow is not polled: its source keeps what it has open, and has nothing to stop. */
+    @Override
+    public FlowGate gate() {
+        return gate;
+    }
+
+    @Override
+    public void openPressureGate(boolean open) {
+        consumer.openPressureGate(open);
+    }
+
+    @Override
+    protected boolean enterPoll() {
+        return gate.tryEnter();
+    }
+
+    @Override
+    protected void exitPoll() {
+        gate.exit();
     }
 
     @Override

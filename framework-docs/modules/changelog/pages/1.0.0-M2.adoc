@@ -106,6 +106,11 @@ each step and where it sends exchanges, and the configuration in effect, default
 need it, and `PipeliteContext` does not change. A channel adapter can list the settings of its endpoints with
 `Endpoint#describeSourceOptions()` and `describeSinkOptions()`, without the values of the sensitive ones. See
 xref:core:management.adoc[Management].
+* *Stopping and starting a flow.* Through `pipelite-management` one flow can be stopped and started again while the
+others keep running, and the state of the flows and of the context read. An `EventSource` may now be started again after
+being stopped. See xref:core:management.adoc#_stopping_and_starting_a_flow[Management].
+* *A start with much left in the inbox.* With more pending exchanges than the queue of a flow holds, the context no
+longer waits forever to start.
 * *Following an execution.* Every exchange carries the id of its execution, its own id, the same in every step of a
 flow, and the id of the exchange it was made from, kept across flows, splits, aggregates, retries and restarts.
 `pipelite-management` gives them on a dead letter. The `pipelite.exchangeId` of the logs is this exchange id. See

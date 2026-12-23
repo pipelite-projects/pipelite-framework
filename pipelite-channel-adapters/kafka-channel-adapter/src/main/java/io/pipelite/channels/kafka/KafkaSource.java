@@ -44,6 +44,7 @@ import io.pipelite.spi.endpoint.EndpointStatus;
 import io.pipelite.spi.endpoint.StatusReporting;
 import org.apache.kafka.common.TopicPartition;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * The {@code kafka://<topic>} source of a flow: a thread of its own polls the topic, hands every record to
@@ -75,9 +76,12 @@ final class KafkaSource implements EventSource, StatusReporting {
     // Fully qualified: org.apache.kafka.clients.consumer.Consumer is typed as the interface (KafkaConsumer
     // implements it) rather than the concrete class on purpose: it is what lets KafkaSourceTest mock this
     // collaborator at all, since Mockito's inline mock maker cannot subclass KafkaConsumer on newer JDKs.
-    private final org.apache.kafka.clients.consumer.Consumer<Object, Object> kafkaConsumer;
+    private volatile org.apache.kafka.clients.consumer.Consumer<Object, Object> kafkaConsumer;
     private final String topicName;
     private final Duration pollDuration;
+    /** A consumer that was closed cannot be used again: a source that is started again makes another. */
+    private final Supplier<org.apache.kafka.clients.consumer.Consumer<Object, Object>> consumers;
+    private volatile boolean closed;
 
     private volatile SourceContext context;
     private volatile boolean nonScalarKeyReported;
@@ -90,20 +94,34 @@ final class KafkaSource implements EventSource, StatusReporting {
         Preconditions.notNull(configuration, "configuration is required and cannot be null");
         Preconditions.notNull(endpoint, "endpoint is required and cannot be null");
         final EndpointURL endpointURL = endpoint.getEndpointURL();
-        this.kafkaConsumer = new KafkaConsumer<>(createKafkaProperties(configuration, endpointURL));
+        this.consumers = () -> new KafkaConsumer<>(createKafkaProperties(configuration, endpointURL));
+        this.kafkaConsumer = consumers.get();
         this.topicName = endpointURL.getResource();
         this.pollDuration = pollDurationOf(endpoint.getProperties());
     }
 
     // Test seam: the Kafka consumer is handed in, so a test needs no broker.
     KafkaSource(org.apache.kafka.clients.consumer.Consumer<Object, Object> kafkaConsumer, String topicName, Duration pollDuration) {
-        this.kafkaConsumer = kafkaConsumer;
+        this(() -> kafkaConsumer, topicName, pollDuration);
+    }
+
+    KafkaSource(Supplier<org.apache.kafka.clients.consumer.Consumer<Object, Object>> consumers, String topicName,
+                Duration pollDuration) {
+        this.consumers = consumers;
+        this.kafkaConsumer = consumers.get();
         this.topicName = topicName;
         this.pollDuration = pollDuration;
     }
 
     @Override
     public void start(SourceContext context) {
+        if (thread != null && thread.isAlive()) {
+            throw new IllegalStateException("The Kafka source of topic '" + topicName + "' is still stopping");
+        }
+        if (closed) {
+            kafkaConsumer = consumers.get();
+            closed = false;
+        }
         this.context = context;
         thread = context.threadFactory().newThread(this::pollLoop);
         thread.start();
@@ -185,6 +203,7 @@ final class KafkaSource implements EventSource, StatusReporting {
             }
         } finally {
             kafkaConsumer.close();
+            closed = true;
         }
     }
 

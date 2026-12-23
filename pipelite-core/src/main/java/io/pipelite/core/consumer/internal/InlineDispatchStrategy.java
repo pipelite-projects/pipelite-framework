@@ -82,16 +82,20 @@ final class InlineDispatchStrategy implements DispatchStrategy {
         while (isRunAllowed.getAsBoolean()) {
             try {
                 final EventDrivenConsumer.PriorityExchange priorityExchange = consumer.takeNext();
-                final ExchangeImpl exchange = priorityExchange.getExchange();
-                if (consumer.isPoisonPill(exchange)) {
+                if (priorityExchange == null) {
                     return;
                 }
                 try {
+                    if (consumer.isPoisonPill(priorityExchange.getExchange())) {
+                        return;
+                    }
                     consumer.dispatch(priorityExchange);
                 } catch (Throwable t) {
                     if (logger.isErrorEnabled()) {
                         logger.error("Unhandled error dispatching an Exchange inline", t);
                     }
+                } finally {
+                    consumer.gate().exit();
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

@@ -40,8 +40,10 @@ import io.pipelite.spi.endpoint.EndpointProperties;
 import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.ExecutionProbeAware;
 import io.pipelite.core.execution.internal.LogContext;
+import io.pipelite.core.flow.control.internal.FlowGate;
+import io.pipelite.core.flow.control.internal.Suspendable;
 
-public class EventDrivenConsumerService extends AbstractService implements Consumer, ExchangeFactoryAware, SourceWorkerPoolAware, DurableInboxAware, IdempotencyKeyAware, ExecutionProbeAware, QueuedConsumer {
+public class EventDrivenConsumerService extends AbstractService implements Consumer, ExchangeFactoryAware, SourceWorkerPoolAware, DurableInboxAware, IdempotencyKeyAware, ExecutionProbeAware, QueuedConsumer, Suspendable {
 
     private static final String DEFAULT_ROLE = "event";
     private static final long SHUTDOWN_TIMEOUT_MILLIS = 30_000L;
@@ -226,7 +228,33 @@ public class EventDrivenConsumerService extends AbstractService implements Consu
             }
             return;
         }
-        dispatchStrategy.dispatch(target, exchange, onComplete);
+        if (!(dispatchStrategy instanceof PooledDispatchStrategy)) {
+            dispatchStrategy.dispatch(target, exchange, onComplete);
+            return;
+        }
+        // handed straight to the pool, past the queue: a stopped flow takes it in the queue, to wait there
+        final FlowGate gate = eventDrivenConsumer.gate();
+        if (gate.tryEnter()) {
+            dispatchStrategy.dispatch(target, exchange, () -> {
+                try {
+                    onComplete.run();
+                } finally {
+                    gate.exit();
+                }
+            });
+        } else {
+            eventDrivenConsumer.resume(target, exchange, onComplete);
+        }
+    }
+
+    @Override
+    public FlowGate gate() {
+        return eventDrivenConsumer.gate();
+    }
+
+    @Override
+    public void openPressureGate(boolean open) {
+        eventDrivenConsumer.openPressureGate(open);
     }
 
     @Override

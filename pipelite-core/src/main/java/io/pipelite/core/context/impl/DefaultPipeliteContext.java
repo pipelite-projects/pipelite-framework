@@ -98,6 +98,9 @@ import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.concurrent.internal.CountingRejectionHandler;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
+import io.pipelite.core.flow.control.internal.FlowControl;
+import io.pipelite.core.flow.control.internal.RunState;
+import io.pipelite.core.flow.control.internal.Suspendable;
 
 public class DefaultPipeliteContext implements ConfigurablePipeliteContext, InternalPipeliteContext {
 
@@ -160,6 +163,8 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
     /** The producers adapters created for the flows (not the ones created to supply a single exchange). */
     private final List<AutoCloseable> producers = new CopyOnWriteArrayList<>();
     private final ChannelAdapterManager channelAdapterManager;
+    private final FlowControl flowControl = new FlowControl(this);
+    private volatile RunState runState = RunState.STOPPED;
 
     // Whether the built-in retry channel has been created yet, tracked here rather than asked of
     // flowRegistry (issue #116): flowRegistry.isRegistered(ReservedNames.RETRY_CHANNEL) answered
@@ -499,6 +504,27 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
 
     @Override
     public void start() {
+        runState = RunState.STARTING;
+        boolean started = false;
+        try {
+            startAll();
+            started = true;
+        } finally {
+            runState = started ? RunState.RUNNING : RunState.STOPPED;
+        }
+    }
+
+    @Override
+    public RunState getRunState() {
+        return runState;
+    }
+
+    @Override
+    public FlowControl getFlowControl() {
+        return flowControl;
+    }
+
+    private void startAll() {
 
         // The node id is part of every identifier: say which one is in use, and warn when it is only a guess from the
         // host (issue #169), because two instances can end up with the same.
@@ -581,6 +607,18 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
 
     @Override
     public void stop() {
+        runState = RunState.STOPPING;
+        try {
+            stopAll();
+        } finally {
+            runState = RunState.STOPPED;
+        }
+    }
+
+    private void stopAll() {
+
+        // the flows that are stopped stay so, and whoever waits for them is let go (issue #197)
+        flowControl.release();
 
         // stop services
         serviceManager.stopServices();
@@ -803,6 +841,9 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
             sysLogger.info("Recovering {} unacknowledged durable-inbox entr{} for flow '{}'",
                 pending.size(), pending.size() == 1 ? "y" : "ies", flowName);
         }
+        // Nothing takes from the queue yet, the consumers start after this: with more pending entries than the queue
+        // holds, waiting for room would wait forever.
+        openPressureGate(flow, true);
         for (InboxEntry entry : pending) {
             // Isolated per entry (issue #70 follow-up): a payload that fails to deserialize -
             // typically because its class shape changed between the run that wrote it and this
@@ -824,6 +865,13 @@ public class DefaultPipeliteContext implements ConfigurablePipeliteContext, Inte
             // forever.
             exchange.setProperty(IOKeys.DURABLE_INBOX_RESUPPLIED_ENTRY_ID_PROPERTY_NAME, entry.getId());
             flow.supply(exchange);
+        }
+        openPressureGate(flow, false);
+    }
+
+    private static void openPressureGate(Flow flow, boolean open) {
+        if (flow.isConsumerOfType(Suspendable.class)) {
+            flow.getConsumerAs(Suspendable.class).openPressureGate(open);
         }
     }
 

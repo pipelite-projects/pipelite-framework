@@ -1,1 +1,2 @@
 vault=io.pipelite.management.VaultChannelAdapter
+bell=io.pipelite.management.BellChannelAdapter

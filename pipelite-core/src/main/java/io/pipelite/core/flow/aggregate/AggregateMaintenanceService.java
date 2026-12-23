@@ -39,6 +39,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.LogContext;
+import io.pipelite.core.flow.control.internal.FlowControl;
 
 /**
  * Looks after the aggregates on a schedule (issue #163): closes the groups whose time is over and releases them, or
@@ -169,13 +170,13 @@ public final class AggregateMaintenanceService extends AbstractService {
         if (flow.isConsumerOfType(EventDrivenConsumerService.class)) {
             flow.getConsumerAs(EventDrivenConsumerService.class).resumeAt(recorded, exchange, onComplete);
         } else {
-            context.getSourceWorkerPool().execute(() -> {
+            context.getSourceWorkerPool().execute(() -> FlowControl.runUnlessStopped(flow, () -> {
                 try {
                     LogContext.run(flow.getName(), exchange, () -> recorded.process(exchange));
                 } finally {
                     onComplete.run();
                 }
-            });
+            }));
         }
     }
 

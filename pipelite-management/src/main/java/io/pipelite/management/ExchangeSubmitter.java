@@ -22,6 +22,7 @@ import io.pipelite.core.exchange.internal.ExchangeImpl;
 import io.pipelite.core.exchange.internal.Lineage;
 import io.pipelite.core.flow.internal.Flow;
 import io.pipelite.dsl.Exchange;
+import io.pipelite.core.flow.control.internal.RunState;
 
 /** Hands an exchange to a flow by its name, the way its source does. */
 final class ExchangeSubmitter {
@@ -34,6 +35,9 @@ final class ExchangeSubmitter {
 
     ExchangeLineage submit(String flowName, Exchange given) {
         final Flow flow = flowNamed(flowName);
+        if (context.getFlowControl().state(flow) != RunState.RUNNING) {
+            throw new IllegalStateException("The exchange cannot be submitted to flow '" + flowName + "': it is stopped");
+        }
         // a message of its own, as a source makes one: the ids and what the framework keeps are not carried over
         final ExchangeImpl exchange = (ExchangeImpl) context.createExchange(given.getInputPayload());
         ExchangeReading.headersOf((ExchangeImpl) given).forEach(exchange::putHeader);
