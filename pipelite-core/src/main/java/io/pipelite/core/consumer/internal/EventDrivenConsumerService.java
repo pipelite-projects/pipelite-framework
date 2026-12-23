@@ -163,6 +163,15 @@ public class EventDrivenConsumerService extends AbstractService implements Consu
     }
 
     /**
+     * As {@link #resumeAt}, for an exchange that starts a run of its own at {@code target} rather than going on with one
+     * (issue #233): where the source orders, it waits for its key, holds it until that run is over, and the barriers
+     * that await the flow are told how it went.
+     */
+    public void startRunAt(FlowNode target, ExchangeImpl exchange, Runnable onComplete) {
+        eventDrivenConsumer.startRun(target, exchange, onComplete);
+    }
+
+    /**
      * The execution of the exchange {@code owner}, admitted with {@code key} by a source that orders (issue #156), is
      * over: the next exchange of that key can start. Called by whoever ends the execution, which may be a retry.
      */
