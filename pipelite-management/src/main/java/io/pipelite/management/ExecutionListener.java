@@ -24,4 +24,12 @@ public interface ExecutionListener {
 
     void onEvent(ExecutionEvent event);
 
+    /**
+     * A step began or ended, when the step events are recorded. They are delivered by the same thread as
+     * {@link #onEvent}, each kind in its own order: nothing says which of two events of different kinds comes first,
+     * their times do.
+     */
+    default void onStep(StepEvent event) {
+    }
+
 }

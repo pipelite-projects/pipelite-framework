@@ -27,4 +27,13 @@ public interface ExecutionSink {
     default void finished(ExecutionRun run) {
     }
 
+    /** Whether {@link #step} is to be told: asked once, when a run begins. */
+    default boolean recordsSteps() {
+        return false;
+    }
+
+    /** A step began or ended. Called by the thread that runs the step, which waits for it. */
+    default void step(StepRecord record) {
+    }
+
 }

@@ -113,6 +113,9 @@ xref:core:management.adoc#_following_an_execution[Management].
 * *Execution events.* Through `pipelite-management` the start and the end of each run of a flow on an exchange can be
 recorded, with its outcome, duration and last step, read after a given one or heard by a listener. Nothing is recorded
 until it is asked for. See xref:core:management.adoc#_execution_events[Management].
+* *Step events.* Through `pipelite-management` the start and the end of every step can be recorded too, with how long
+it took and how it ended, and on request the headers and the payload before and after it. See
+xref:core:management.adoc#_what_each_step_did[Management].
 * *Reading the exchanges.* Through `pipelite-management` the headers, the payload and the idempotency key of the
 exchanges the flows are working on can be read, and of the last ones that ended when asked for. An `ExchangeMask` hides
 what must not leave the application, from these and from the events and the dead letter queue. See
