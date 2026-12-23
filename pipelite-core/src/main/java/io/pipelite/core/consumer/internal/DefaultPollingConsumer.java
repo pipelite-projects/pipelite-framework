@@ -222,6 +222,10 @@ public non-sealed class DefaultPollingConsumer extends AbstractConsumer implemen
         // exact Exchange instance to a DIFFERENT flow's consumer, whose own write-through
         // hook would otherwise overwrite this property with its own entry id first.
         final String entryId = exchange.getProperty(IOKeys.DURABLE_INBOX_ENTRY_ID_PROPERTY_NAME, String.class);
+        // As EventDrivenConsumer: a retry needs the flow and the last node the exchange went through, also when the
+        // first step is the one that fails.
+        preProcessExchange(exchange);
+        postProcessExchange(exchange);
         final ExecutionProbe probe = executionProbe;
         if (probe == null) {
             next.process(exchange);

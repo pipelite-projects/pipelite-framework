@@ -185,7 +185,6 @@ public class PipeliteLoggingContextIntegrationTest {
         final AtomicInteger attempts = new AtomicInteger();
         context.registerFlowDefinition(Pipelite.defineFlow("ticks")
             .fromSource("time://ticks?period=1&timeUnit=HOURS")
-            .process("read", (exchange, contribution) -> { })
             .process("look", (exchange, contribution) -> failTheFirstTime(attempts))
             .withRetry(retry -> retry.maxAttempts(3).onErrorChannel(errors -> errors.toDLQ()))
             .build());
@@ -195,6 +194,7 @@ public class PipeliteLoggingContextIntegrationTest {
 
         Assert.assertEquals(lines.get(0), lines.get(1));
         Assert.assertEquals("ticks", lines.get(1).get(FLOW_NAME));
+        Assert.assertEquals("look", lines.get(1).get(STEP_NAME));
     }
 
     @Test

@@ -122,4 +122,24 @@ public class PipeliteRouterFailureHandlingIntegrationTest {
         Assert.assertEquals(1, stepRuns.get());
     }
 
+    @Test
+    public void givenARouterAsTheFirstStepOfASourceThatPolls_thenItsFailureIsRetriedUntilExhausted() {
+
+        final AtomicReference<Throwable> exhausted = new AtomicReference<>();
+        pipeliteContext.registerFlowDefinition(Pipelite.defineFlow("polling-router-flow")
+            .fromSource("time://ticks?period=1&timeUnit=HOURS")
+            .toRoute(routes -> routes.dynamic()
+                .when("Headers['x'] == 'y'").then("#{'" + NOBODY + "'}")
+                .otherwise("#{'" + NOBODY + "'}")
+                .end())
+            .withRetry(retry -> retry
+                .maxAttempts(2)
+                .onExceptionHandler((exception, exchange) -> exhausted.set(exception)))
+            .build());
+        pipeliteContext.start();
+
+        Awaitility.await().atMost(30, TimeUnit.SECONDS).until(() -> exhausted.get() != null);
+        Assert.assertTrue(exhausted.get().getMessage(), exhausted.get().getMessage().contains(NOBODY));
+    }
+
 }

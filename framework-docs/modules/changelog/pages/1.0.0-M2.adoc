@@ -98,6 +98,12 @@ the headers the flow chose to send and that an adapter with headers overrides.
 * *A bill of materials.* `pipelite-bom` manages the version of every published module: import it once and
 declare the artifacts without a version (see xref:getting-started:installation.adoc[Installation]).
 
+== Fixed
+
+* *A retry of the first step of a source that polls.* With `withRetry(...)`, a flow read from a source that polls
+(`time://`, `file://`) did not retry a failure of its first step: the retry itself failed with
+`Unable to resolve exchange property`. That step is now retried like the ones that follow it.
+
 == New
 
 * *A module for management tools.* `pipelite-management` gives a tool that shows what a running application is
