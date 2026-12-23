@@ -110,6 +110,10 @@ xref:core:management.adoc[Management].
 flow, and the id of the exchange it was made from, kept across flows, splits, aggregates, retries and restarts.
 `pipelite-management` gives them on a dead letter. The `pipelite.exchangeId` of the logs is this exchange id. See
 xref:core:management.adoc#_following_an_execution[Management].
+* *Logs that follow an exchange.* While a step runs, the MDC has `pipelite.executionId` and `pipelite.stepName` next
+to `pipelite.exchangeId` and `pipelite.flowName`, also for the sources that poll, the elements of a split and what an
+aggregate releases, which did not have them or had those of another exchange. See
+xref:core:flows.adoc#_following_an_exchange_in_the_logs[Flows].
 * *Execution events.* Through `pipelite-management` the start and the end of each run of a flow on an exchange can be
 recorded, with its outcome, duration and last step, read after a given one or heard by a listener. Nothing is recorded
 until it is asked for. See xref:core:management.adoc#_execution_events[Management].

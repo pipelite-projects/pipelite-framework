@@ -35,6 +35,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import io.pipelite.core.execution.internal.LogContext;
 
 /**
  * Sends an entry of the dead letter queue through its flow again, from the step that failed (issue #233). The entry has
@@ -125,7 +126,7 @@ public final class DeadLetterResubmitter {
         } else {
             // a source that polls has no queue to wait in
             try {
-                node.process(exchange);
+                LogContext.run(flow.getName(), exchange, () -> node.process(exchange));
             } finally {
                 onComplete.run();
             }

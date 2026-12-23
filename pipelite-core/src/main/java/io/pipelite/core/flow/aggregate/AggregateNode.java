@@ -50,6 +50,7 @@ import io.pipelite.core.exchange.internal.Lineage;
 import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.ExecutionRun;
 import io.pipelite.core.execution.internal.RunOutcome;
+import io.pipelite.core.execution.internal.LogContext;
 
 /**
  * Holds the exchanges that reach it, in groups, until a group is complete, then lets one exchange go on (issue #163).
@@ -398,10 +399,10 @@ class AggregateNode extends AbstractFlowNode implements PipeliteContextAware, Sp
 
     /** What the group releases is another exchange: it has a run of its own (issue #194). */
     private void goOnWith(ExchangeImpl released) {
-        ExecutionRun.child(released, () -> {
+        LogContext.run(getFlowName(), released, () -> ExecutionRun.child(released, () -> {
             stepReached(released);
             next.process(exchangeFactory.nextExchange(released));
-        });
+        }));
     }
 
     // ---- the timeout ----

@@ -27,6 +27,7 @@ import java.util.Collection;
 import java.util.Objects;
 import io.pipelite.core.exchange.internal.Lineage;
 import io.pipelite.core.execution.internal.ExecutionRun;
+import io.pipelite.core.execution.internal.LogContext;
 
 /**
  * Splits a {@code Collection} payload into one exchange per element, and sends each of them on through the nodes that
@@ -107,10 +108,10 @@ class SplitterNode extends AbstractFlowNode implements PipeliteContextAware {
             }
             position++;
             postProcessExchange(child);
-            ExecutionRun.child(child, () -> {
+            LogContext.run(getFlowName(), child, () -> ExecutionRun.child(child, () -> {
                 stepReached(child);
                 next.process(exchangeFactory.nextExchange(child));
-            });
+            }));
         }
     }
 
