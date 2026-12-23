@@ -129,6 +129,38 @@ public final class PipeliteManagement {
     }
 
     /**
+     * The inbox of the flow named {@code flowName}: the exchanges its source has accepted that the flow is not done
+     * with, waiting or being worked on, the oldest first. Reading it changes nothing.
+     *
+     * @param page which page, the first being 0
+     * @param size how many entries in a page, from 1 to 1000
+     * @return empty if no flow with that name is registered.
+     * @throws IllegalStateException if the context has not started yet
+     */
+    public Optional<Inbox> findInbox(String flowName, int page, int size) {
+        return inbox().find(flowName, page, size);
+    }
+
+    /**
+     * The entry with that id in the inbox of the flow, with the headers of its exchange and the class of its payload;
+     * empty if there is no such flow or entry, which is the case once the flow is done with it.
+     *
+     * @throws IllegalStateException if the context has not started yet
+     */
+    public Optional<InboxEntryDetail> findInboxEntry(String flowName, String entryId) {
+        return inbox().findEntry(flowName, entryId);
+    }
+
+    /**
+     * The payload of that entry, as readable text, rendered when asked; empty if there is no such flow or entry.
+     *
+     * @throws IllegalStateException if the context has not started yet
+     */
+    public Optional<RenderedPayload> findInboxEntryPayload(String flowName, String entryId) {
+        return inbox().findPayload(flowName, entryId);
+    }
+
+    /**
      * Records what the flows do from now on: when a run of a flow on an exchange starts and ends, and how. Until it is
      * called nothing is recorded and it costs nothing. Asking again with the same options gives the same journal. With
      * {@link RecordingOptions#exchangeSnapshots()} the exchanges the flows work on can be read from it.
@@ -142,8 +174,8 @@ public final class PipeliteManagement {
 
     /**
      * Has {@code mask} hide data from what is read through any {@code PipeliteManagement} of the context, the dead
-     * letter queue included, in place of the mask set before. It applies to what is read from now on, whenever it
-     * happened. Without a mask everything is given as it is.
+     * letter queue and the inboxes included, in place of the mask set before. It applies to what is read from now on,
+     * whenever it happened. Without a mask everything is given as it is.
      */
     public void setExchangeMask(ExchangeMask mask) {
         Preconditions.notNull(mask, "mask is required and cannot be null");
@@ -161,6 +193,10 @@ public final class PipeliteManagement {
 
     private DeadLetterQueueReader deadLetterQueue() {
         return new DeadLetterQueueReader(context, renderers(), masking());
+    }
+
+    private InboxReader inbox() {
+        return new InboxReader(context, renderers(), masking());
     }
 
     private Masking masking() {

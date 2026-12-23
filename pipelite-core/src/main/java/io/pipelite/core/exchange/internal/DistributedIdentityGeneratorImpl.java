@@ -200,5 +200,18 @@ public class DistributedIdentityGeneratorImpl implements IdentityGenerator {
         }
         return nextIdAsText;
     }
-}
 
+    /**
+     * When an id made by {@link #nextIdAsText()} was made: an id begins with the time (issue #194).
+     *
+     * @return {@code null} if {@code id} is not such an id.
+     */
+    public static Instant timeOf(String id) {
+        try {
+            final long value = Long.parseLong(id, 16);
+            return value < 0 ? null : Instant.ofEpochMilli((value >>> (NODE_ID_BITS + SEQUENCE_BITS)) + CUSTOM_EPOCH);
+        } catch (NumberFormatException notAnId) {
+            return null;
+        }
+    }
+}

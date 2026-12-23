@@ -278,8 +278,8 @@ management.setExchangeMask(new ExchangeMask() {
 * `header` is given each header, and the idempotency key as the header `X-Idempotency-Key`. `payload` is given the
 <<_payloads,rendered text>>, and returns `null` not to give it at all. `failureText` is given the messages and the
 stack traces of the failures. What is not overridden is given as it is.
-* It applies to the exchanges, the events and listeners, and the dead letter queue: whatever is read after it is set,
-whenever it happened. The events and the dead letter entries themselves are not changed.
+* It applies to the exchanges, the events and listeners, the dead letter queue and the <<_the_inbox,inboxes>>: whatever
+is read after it is set, whenever it happened. What is kept is not changed.
 * If a method throws, `***` is given in place of what it was asked about.
 * There is no mask by default. It does not cover the logs of the application.
 
@@ -352,3 +352,34 @@ The entry can still be read and removed.
 four methods throw `UnsupportedOperationException`.
 
 The dead letters of the durable inbox, the entries it could not read back after a restart, are not part of this queue.
+
+== The inbox
+
+A flow keeps in its durable inbox what its source has accepted until it is done with it. Those entries, which wait in
+the queue of the flow or are being worked on, can be read without touching them:
+
+[source,java]
+----
+Inbox inbox = management.findInbox("orders", 0, 20).orElseThrow();        // empty if there is no such flow
+if (inbox.durable()) {
+    for (InboxEntrySummary entry : inbox.entries().items()) {
+        InboxEntryDetail detail = management.findInboxEntry("orders", entry.id()).orElse(null);
+        RenderedPayload payload = management.findInboxEntryPayload("orders", entry.id()).orElse(null);
+    }
+}
+----
+
+* The entries come oldest first, in pages numbered from 0 of up to 1000. `total()` is how many there are.
+* `durable()` is `false` for a flow without a durable inbox, `durableInbox(false)` or a `time://` source by default:
+there is nothing to read, which is not the same as an empty inbox.
+* A summary has the id, when the exchange was accepted and how many bytes it takes as stored, headers included. The
+detail has the headers, the class of the payload, the idempotency key and the lineage; the <<_payloads,payload>> is asked
+for on its own.
+* What is read is the exchange as the flow accepted it, without what the steps did to it since: see
+<<_reading_the_exchanges>> for that. Its `exchangeId` is the one of its run.
+* An entry can also be one whose run ended with a failure nothing handled: it stays until the flow takes it again, at the
+next start.
+* An entry is there until the flow is done with it, so it may be gone between two calls.
+* The inbox can be read once the context has started, while the flows work.
+* The entries that could not be read back after a restart are kept apart and are not given here.
+
