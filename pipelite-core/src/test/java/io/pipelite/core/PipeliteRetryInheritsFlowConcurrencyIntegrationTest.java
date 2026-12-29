@@ -18,6 +18,7 @@ package io.pipelite.core;
 import io.pipelite.core.context.internal.InternalPipeliteContext;
 
 import io.pipelite.core.context.ConfigurablePipeliteContext;
+import io.pipelite.core.flow.execution.FlowExecutionDump;
 import io.pipelite.core.flow.execution.dump.FlowExecutionDumpInMemoryRepository;
 import io.pipelite.dsl.definition.FlowDefinition;
 import io.pipelite.core.exchange.internal.ExchangeFactory;
@@ -25,6 +26,7 @@ import org.awaitility.Awaitility;
 import org.junit.Assert;
 import org.junit.Test;
 
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -46,15 +48,22 @@ public class PipeliteRetryInheritsFlowConcurrencyIntegrationTest {
     public void givenBothConcurrencyPermitsHeld_whenARetryIsPending_thenItWaitsForAPermitInsteadOfRunningForFree() throws InterruptedException {
 
         final ConfigurablePipeliteContext pipeliteContext = (ConfigurablePipeliteContext) Pipelite.createContext();
-        // Timing/concurrency mechanics only, not persistence - in-memory keeps this hermetic.
-        pipeliteContext.setFlowExecutionDumpRepository(new FlowExecutionDumpInMemoryRepository());
-
         final CountDownLatch blockersReady = new CountDownLatch(2);
         final CountDownLatch releaseBlockers = new CountDownLatch(1);
         final AtomicInteger retryAttempt = new AtomicInteger(0);
         final AtomicBoolean retryStarted = new AtomicBoolean(false);
         final AtomicBoolean retryStartedWhilePermitsWereHeld = new AtomicBoolean(false);
         final CountDownLatch retryCompleted = new CountDownLatch(1);
+
+        // Timing/concurrency mechanics only, not persistence - in-memory keeps this hermetic.
+        // The retry channel polls on its own clock, so it is shown no pending retry until both permits are held:
+        // otherwise a poll that falls right after the first failure runs the retry while they are free.
+        pipeliteContext.setFlowExecutionDumpRepository(new FlowExecutionDumpInMemoryRepository() {
+            @Override
+            public Optional<FlowExecutionDump> poll() {
+                return blockersReady.getCount() == 0 ? super.poll() : Optional.empty();
+            }
+        });
 
         final FlowDefinition testFlow = Pipelite.defineFlow("retry-concurrency-flow")
             .fromSource("queue://retry-concurrency-in?concurrency=2")
@@ -100,8 +109,8 @@ public class PipeliteRetryInheritsFlowConcurrencyIntegrationTest {
         Assert.assertTrue("both blockers should have started within 10s",
             blockersReady.await(10, TimeUnit.SECONDS));
 
-        // Phase 3: give the retry-channel's poll loop (default period 1s) ample opportunity to
-        // have tried to resume the pending retry while both permits are still held.
+        // Phase 3: the pending retry is now visible; give the retry-channel's poll loop (default period 1s)
+        // ample opportunity to have tried to resume it while both permits are still held.
         Thread.sleep(2500);
         Assert.assertFalse("the retry must not have started while both concurrency permits were held",
             retryStarted.get());
