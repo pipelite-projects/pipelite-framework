@@ -16,6 +16,8 @@
 package io.pipelite.core.exchange.internal;
 
 import io.pipelite.core.context.internal.IOKeys;
+import io.pipelite.dsl.headers.ExecutionHeaders;
+import org.slf4j.LoggerFactory;
 
 import java.io.Serializable;
 import java.util.ArrayList;
@@ -26,6 +28,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 /**
  * Where an exchange comes from (issue #194): the execution it belongs to, its own id, and the exchange it was made
@@ -40,6 +43,9 @@ import java.util.function.Supplier;
  */
 public record Lineage(String executionId, String exchangeId, String parentExchangeId,
                       List<String> relatedExecutionIds, List<String> relatedParentExchangeIds) implements Serializable {
+
+    /** What an id that comes from outside may be: it is written in logs, files and the views of a management tool. */
+    private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,64}");
 
     public Lineage {
         relatedExecutionIds = relatedExecutionIds == null ? List.of() : List.copyOf(relatedExecutionIds);
@@ -102,6 +108,53 @@ public record Lineage(String executionId, String exchangeId, String parentExchan
         final ExchangeImpl taken = new ExchangeImpl(supplied.getInput(), supplied.getOutput(), supplied.getHeaders(), properties);
         previous.child(messageId.equals(previous.exchangeId()) ? newId.get() : messageId).applyTo(taken);
         return taken;
+    }
+
+    /**
+     * Makes an exchange that no flow has taken part of the execution its message says it comes from (issue #245), child
+     * of the exchange that sent it, when the message has both {@link ExecutionHeaders} with an id. Otherwise the
+     * exchange is left as it is, and begins an execution when a flow takes it.
+     */
+    static void continueFrom(Map<String, ?> transportHeaders, ExchangeImpl exchange) {
+        final String executionId = textOf(transportHeaders, ExecutionHeaders.EXECUTION_ID);
+        final String parentExchangeId = textOf(transportHeaders, ExecutionHeaders.PARENT_EXCHANGE_ID);
+        if (executionId == null && parentExchangeId == null) {
+            return;
+        }
+        if (!isId(executionId) || !isId(parentExchangeId)) {
+            // the values are not written: they come from outside and are not ids
+            LoggerFactory.getLogger(Lineage.class).debug(
+                "A message does not say which execution it continues: it needs both {} and {} with an id",
+                ExecutionHeaders.EXECUTION_ID, ExecutionHeaders.PARENT_EXCHANGE_ID);
+            return;
+        }
+        exchange.setProperty(IOKeys.EXECUTION_ID_PROPERTY_NAME, executionId);
+        exchange.setProperty(IOKeys.PARENT_EXCHANGE_ID_PROPERTY_NAME, parentExchangeId);
+        // the id of its message is the one the flow that takes it in gives it as exchange id
+        exchange.setProperty(IOKeys.EXTERNALLY_CONTINUED_EXCHANGE_ID_PROPERTY_NAME, exchange.getInput().getId());
+    }
+
+    /** The {@link ExecutionHeaders} a message sent from this exchange has; none if no flow has taken it. */
+    Map<String, String> executionHeaders() {
+        return executionId == null || exchangeId == null
+            ? Map.of()
+            : Map.of(ExecutionHeaders.EXECUTION_ID, executionId, ExecutionHeaders.PARENT_EXCHANGE_ID, exchangeId);
+    }
+
+    private static boolean isId(String value) {
+        return value != null && ID.matcher(value).matches();
+    }
+
+    private static String textOf(Map<String, ?> headers, String name) {
+        if (headers == null) {
+            return null;
+        }
+        for (Map.Entry<String, ?> header : headers.entrySet()) {
+            if (name.equalsIgnoreCase(header.getKey()) && header.getValue() != null) {
+                return String.valueOf(header.getValue());
+            }
+        }
+        return null;
     }
 
     /** The lineage of an exchange made from this one, within the same execution. */

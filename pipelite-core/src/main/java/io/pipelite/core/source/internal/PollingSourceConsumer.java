@@ -56,8 +56,8 @@ final class PollingSourceConsumer extends DefaultPollingConsumer implements Exch
 
     Exchange newExchange(Object payload, Map<String, String> transportHeaders) {
         Preconditions.notNull(exchangeFactory, "ExchangeFactory is required and cannot be null");
-        final Exchange exchange = exchangeFactory.createExchange(payload);
-        headerSelection.select(transportHeaders).forEach(exchange::putHeader);
+        final ExchangeImpl exchange = exchangeFactory.createExchange(payload);
+        headerSelection.receive(transportHeaders, exchange);
         return exchange;
     }
 

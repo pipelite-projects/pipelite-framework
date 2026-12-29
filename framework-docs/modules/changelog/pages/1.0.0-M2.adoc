@@ -125,6 +125,10 @@ longer waits forever to start.
 flow, and the id of the exchange it was made from, kept across flows, splits, aggregates, retries and restarts.
 `pipelite-management` gives them on a dead letter. The `pipelite.exchangeId` of the logs is this exchange id. See
 xref:core:management.adoc#_following_an_execution[Management].
+* *Following an execution across Kafka and HTTP.* A `kafka://` sink with `propagateExecution()` writes in the record
+which execution it is part of, and a `kafka://` or `http://` source with `continueExecution()` goes on with it, in this
+application or in another, instead of beginning a new one. Off by default. See
+xref:core:messages.adoc#_continuing_an_execution_across_an_external_system[Continuing an execution across an external system].
 * *Logs that follow an exchange.* While a step runs, the MDC has `pipelite.executionId` and `pipelite.stepName` next
 to `pipelite.exchangeId` and `pipelite.flowName`, also for the sources that poll, the elements of a split and what an
 aggregate releases, which did not have them or had those of another exchange. See

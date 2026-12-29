@@ -135,14 +135,15 @@ public final class ExecutionJournal implements AutoCloseable {
     /**
      * Copies from now on the headers and the payload into the step events of the executions that start at a flow: the
      * steps of all the flows each of them passes through, until it ends. An execution starts at a flow when its source,
-     * or who submits an exchange to it, gives it an exchange that comes from no other; one that started elsewhere and
-     * only passes through the flow is not taken, nor one that started before this call.
+     * or who submits an exchange to it, gives it an exchange that comes from no other, or when its source continues one
+     * from an external system ({@code continueExecution()}), which reaches the application there; one that started
+     * elsewhere and only passes through the flow is not taken, nor one that started before this call.
      * <p>
      * What belongs to an execution is what {@link ExchangeLineage} says: its hand-offs between flows, the elements of a
      * {@code split}, retries, resumptions after a barrier and resubmissions from the dead letter queue. What an
      * {@code aggregate} releases comes from several executions and is followed, with what comes after, if any of them
      * is: its data includes what the others contributed. What leaves through an external adapter and comes back is a new
-     * execution.
+     * execution, unless the sink propagates it and the source continues it.
      * <p>
      * A step that starts while the capture is on has the data at its start and at its end. The limits are in
      * {@link StepCapture}; the events are kept as any step event, the oldest giving way to the newest. Turning it on

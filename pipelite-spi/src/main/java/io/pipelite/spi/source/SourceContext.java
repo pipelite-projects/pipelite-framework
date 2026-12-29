@@ -40,6 +40,9 @@ public interface SourceContext {
      * The framework puts on the exchange only the ones the flow declared with {@code propagateHeaders(...)}, none by
      * default, ignoring the case of the names, so every adapter behaves the same way and none has a filter of its own.
      * A value that is not text is converted by the source before it hands it over.
+     * <p>
+     * For a flow that declared {@code continueExecution()} the framework also reads from them which execution the message
+     * is part of (see {@code ExecutionHeaders}): a source has nothing more to do for it.
      */
     Exchange newExchange(Object payload, Map<String, String> transportHeaders);
 

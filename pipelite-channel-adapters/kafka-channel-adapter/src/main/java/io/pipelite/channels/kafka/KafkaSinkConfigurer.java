@@ -17,16 +17,19 @@ package io.pipelite.channels.kafka;
 
 import io.pipelite.dsl.definition.SinkConfigurer;
 import io.pipelite.dsl.headers.HeaderPropagation;
+import io.pipelite.dsl.headers.PropagatesExecution;
 import io.pipelite.dsl.headers.PropagatesHeaders;
 
 /**
  * The typed settings of a {@code kafka://} sink: {@code toSink("kafka://orders", (KafkaSinkConfigurer c) ->
  * c.propagateHeaders(h -> h.filter("Idempotency-Key")))}. Which headers of the exchange are written as headers of the
- * record; none by default.
+ * record; none by default. With {@code c.propagateExecution()} the record also says which execution it is part of (issue
+ * #245).
  */
-public final class KafkaSinkConfigurer implements SinkConfigurer, PropagatesHeaders {
+public final class KafkaSinkConfigurer implements SinkConfigurer, PropagatesHeaders, PropagatesExecution {
 
     private HeaderPropagation headerPropagation = HeaderPropagation.none();
+    private boolean executionPropagation;
 
     @Override
     public HeaderPropagation headerPropagation() {
@@ -36,5 +39,15 @@ public final class KafkaSinkConfigurer implements SinkConfigurer, PropagatesHead
     @Override
     public void setHeaderPropagation(HeaderPropagation propagation) {
         this.headerPropagation = propagation;
+    }
+
+    @Override
+    public boolean executionPropagation() {
+        return executionPropagation;
+    }
+
+    @Override
+    public void setExecutionPropagation(boolean propagation) {
+        this.executionPropagation = propagation;
     }
 }

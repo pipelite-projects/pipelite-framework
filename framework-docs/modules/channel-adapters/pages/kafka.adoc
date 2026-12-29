@@ -69,6 +69,15 @@ The record key is put on the exchange, in the header `org.apache.kafka.record_ke
 
 The headers of a Kafka record are bytes: they are read as UTF-8 text. When a name is repeated the last value is kept, and a header with no value is left out.
 
+=== Continuing an execution
+
+With `continueExecution()` a record that says which execution it is part of goes on with it, see xref:core:messages.adoc#_continuing_an_execution_across_an_external_system[Continuing an execution across an external system]:
+
+[source,java]
+----
+.fromSource("kafka://order-events", (KafkaSourceConfigurer c) -> c.continueExecution())
+----
+
 === URL format
 
 [source]
@@ -98,6 +107,13 @@ The headers of the exchange are not sent unless the flow chooses them:
 ----
 
 They become the headers of the record, written as UTF-8 text. See xref:core:messages.adoc#_headers_from_and_to_the_outside[Headers from and to the outside].
+
+With `propagateExecution()` the record also says which execution it is part of, in `Pipelite-Execution-Id` and `Pipelite-Parent-Exchange-Id`, see xref:core:messages.adoc#_continuing_an_execution_across_an_external_system[Continuing an execution across an external system]:
+
+[source,java]
+----
+.toSink("kafka://order-events", (KafkaSinkConfigurer c) -> c.propagateExecution())
+----
 
 == Configuration
 

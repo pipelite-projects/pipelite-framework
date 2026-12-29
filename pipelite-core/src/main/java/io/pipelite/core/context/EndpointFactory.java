@@ -46,4 +46,20 @@ public interface EndpointFactory {
         return java.util.Optional.empty();
     }
 
+    /**
+     * Whether the flow declared {@code continueExecution()} on the source of the endpoint (issue #245), empty for an
+     * endpoint whose source cannot.
+     */
+    default java.util.Optional<Boolean> executionContinuationOf(Endpoint endpoint) {
+        return java.util.Optional.empty();
+    }
+
+    /**
+     * Whether the flow declared {@code propagateExecution()} on the sink of the endpoint (issue #245), empty for an
+     * endpoint whose sink cannot.
+     */
+    default java.util.Optional<Boolean> executionPropagationOf(Endpoint endpoint) {
+        return java.util.Optional.empty();
+    }
+
 }

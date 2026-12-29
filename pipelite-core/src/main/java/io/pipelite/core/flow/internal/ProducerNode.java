@@ -49,7 +49,8 @@ public final class ProducerNode extends AbstractFlowNode {
 
     /**
      * @param headerSelection which headers of the exchange are handed to the other system, as the flow declared on its
-     *                        sink (issue #171): the producer receives only those, and does not choose
+     *                        sink (issue #171), and whether its execution is (issue #245): the producer receives only
+     *                        those, and does not choose
      */
     public ProducerNode(Producer producer, HeaderSelection headerSelection) {
         this.producer = Preconditions.notNull(producer, "producer is required and cannot be null");
@@ -70,7 +71,7 @@ public final class ProducerNode extends AbstractFlowNode {
     public void process(ExchangeImpl exchange) {
         stepReached(exchange);
         try {
-            producer.produce(exchange, headerSelection.selectFrom(exchange.getHeaders()));
+            producer.produce(exchange, headerSelection.send(exchange));
         } catch (RuntimeException exception) {
             if (sysLogger.isErrorEnabled()) {
                 sysLogger.error("An underlying error occurred producing message", exception);

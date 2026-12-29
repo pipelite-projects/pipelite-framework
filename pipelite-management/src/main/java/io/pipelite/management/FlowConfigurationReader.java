@@ -91,6 +91,8 @@ final class FlowConfigurationReader {
         options.add(option("idempotencyKey",
             endpoints.idempotencyKeyOf(endpoint).map(Object::toString).orElse("generated")));
         propagatedHeaders(endpoint, options);
+        endpoints.executionContinuationOf(endpoint)
+            .ifPresent(continued -> options.add(option("continueExecution", continued)));
         if (flow.isConsumerOfType(ScheduledPollingConsumerService.class)) {
             final PollingSettings polling = PollingSettings.of(endpoint.getProperties());
             options.add(option(PollingProperties.INITIAL_DELAY, polling.initialDelay()));
@@ -125,6 +127,8 @@ final class FlowConfigurationReader {
     private ConfigurationSection sink(Endpoint endpoint) {
         final List<ConfigurationOption> options = new ArrayList<>();
         propagatedHeaders(endpoint, options);
+        context.getEndpointFactory().executionPropagationOf(endpoint)
+            .ifPresent(propagated -> options.add(option("propagateExecution", propagated)));
         endpoint.describeSinkOptions().forEach(described -> options.add(option(described)));
         return new ConfigurationSection("sink", SectionKind.SINK, options);
     }

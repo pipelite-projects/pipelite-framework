@@ -29,7 +29,9 @@ import io.pipelite.dsl.definition.SinkConfigurer;
 import io.pipelite.dsl.definition.SinkDefinition;
 import io.pipelite.dsl.definition.SourceConfigurer;
 import io.pipelite.dsl.definition.SourceDefinition;
+import io.pipelite.dsl.headers.ContinuesExecution;
 import io.pipelite.dsl.headers.HeaderPropagation;
+import io.pipelite.dsl.headers.PropagatesExecution;
 import io.pipelite.dsl.headers.PropagatesHeaders;
 import io.pipelite.expression.support.ReflectionUtils;
 import io.pipelite.spi.channel.ChannelAdapter;
@@ -52,6 +54,13 @@ public class DefaultEndpointFactory implements EndpointFactory {
 
     /** By identity, for the same reason. The endpoints, of a source or of a sink, whose configurer declared which headers cross the border. */
     private final Map<Endpoint, HeaderPropagation> headerPropagations =
+        java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+
+    /** By identity: whether a source continues, and whether a sink propagates, the execution. */
+    private final Map<Endpoint, Boolean> executionContinuations =
+        java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+
+    private final Map<Endpoint, Boolean> executionPropagations =
         java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
 
     private final ChannelAdapterManager channelAdapterManager;
@@ -110,6 +119,12 @@ public class DefaultEndpointFactory implements EndpointFactory {
         if (configurer instanceof PropagatesHeaders propagatesHeaders) {
             headerPropagations.put(endpoint, propagatesHeaders.headerPropagation());
         }
+        if (configurer instanceof ContinuesExecution continues && endpointDefinition instanceof SourceDefinition) {
+            executionContinuations.put(endpoint, continues.executionContinuation());
+        }
+        if (configurer instanceof PropagatesExecution propagates && endpointDefinition instanceof SinkDefinition) {
+            executionPropagations.put(endpoint, propagates.executionPropagation());
+        }
         return endpoint;
     }
 
@@ -121,6 +136,16 @@ public class DefaultEndpointFactory implements EndpointFactory {
     @Override
     public java.util.Optional<HeaderPropagation> supportedHeaderPropagationOf(Endpoint endpoint) {
         return java.util.Optional.ofNullable(headerPropagations.get(endpoint));
+    }
+
+    @Override
+    public java.util.Optional<Boolean> executionContinuationOf(Endpoint endpoint) {
+        return java.util.Optional.ofNullable(executionContinuations.get(endpoint));
+    }
+
+    @Override
+    public java.util.Optional<Boolean> executionPropagationOf(Endpoint endpoint) {
+        return java.util.Optional.ofNullable(executionPropagations.get(endpoint));
     }
 
     @Override

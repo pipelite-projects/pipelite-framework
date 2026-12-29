@@ -39,6 +39,8 @@ public interface Producer extends AutoCloseable {
      * propagateHeaders(...)} on its sink: none by default. The framework calls this method, never {@link
      * #produce(Exchange)}. It is already filtered, with the names the flow wrote, and the values are text: the producer
      * sends them in the form of its protocol (the headers of a Kafka record, of an HTTP request) and does not choose.
+     * For a sink that declared {@code propagateExecution()} they include the ones that say which execution the message
+     * is part of (see {@code ExecutionHeaders}), to be sent like the others.
      * <p>
      * A producer of a protocol that has headers overrides it; the default ignores them and writes the exchange as
      * {@link #produce(Exchange)} does.
