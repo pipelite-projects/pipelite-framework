@@ -50,6 +50,15 @@ final class ExchangeReading {
         }
     }
 
+    /** The characters of the names and the values of the headers. */
+    static long lengthOf(Map<String, Object> headers) {
+        long length = 0;
+        for (Map.Entry<String, Object> header : headers.entrySet()) {
+            length += header.getKey().length() + String.valueOf(header.getValue()).length();
+        }
+        return length;
+    }
+
     static ExchangeLineage lineageOf(Lineage lineage) {
         return new ExchangeLineage(lineage.executionId(), lineage.exchangeId(), lineage.parentExchangeId(),
             lineage.relatedExecutionIds(), lineage.relatedParentExchangeIds());

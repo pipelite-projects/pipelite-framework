@@ -20,8 +20,10 @@ import io.pipelite.core.context.ConfigurablePipeliteContext;
 import io.pipelite.core.flow.execution.dump.FlowExecutionDumpInMemoryRepository;
 import io.pipelite.dsl.definition.SourceConcurrencyConfigurer;
 import io.pipelite.dsl.process.Processor;
+import io.pipelite.management.ExecutionJournal;
 import io.pipelite.management.PipeliteManagement;
 import io.pipelite.management.RecordingOptions;
+import io.pipelite.management.StepCapture;
 import org.openjdk.jmh.annotations.Benchmark;
 import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
@@ -50,7 +52,8 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * With {@code recording=off} nothing of {@code pipelite-management} is used, so the same run against the jars of a
  * version without it gives the baseline. With {@code recording=snapshots} the exchanges can be read too, and the last
- * hundred runs are kept.
+ * hundred runs are kept. With {@code recording=captureElsewhere} the steps are recorded and the exchanges of a flow
+ * that does nothing are captured: it is what a capture costs the other flows.
  */
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.AverageTime)
@@ -62,7 +65,7 @@ public class ExecutionEventsBenchmark {
 
     private static final int BATCH = 1000;
 
-    @Param({"off", "on", "snapshots", "steps", "stepExchanges"})
+    @Param({"off", "on", "snapshots", "steps", "captureElsewhere", "stepExchanges"})
     public String recording;
 
     private ConfigurablePipeliteContext context;
@@ -130,12 +133,19 @@ public class ExecutionEventsBenchmark {
 
         private static void start(ConfigurablePipeliteContext context, String recording) {
             final RecordingOptions defaults = RecordingOptions.defaults();
-            PipeliteManagement.of(context).recordExecutions(switch (recording) {
+            final ExecutionJournal journal = PipeliteManagement.of(context).recordExecutions(switch (recording) {
                 case "snapshots" -> defaults.withExchangeSnapshots(true).keepingFinished(100);
-                case "steps" -> defaults.withStepEvents(true);
+                case "steps", "captureElsewhere" -> defaults.withStepEvents(true);
                 case "stepExchanges" -> defaults.withStepEvents(true).withStepExchanges(true);
                 default -> defaults;
             });
+            if ("captureElsewhere".equals(recording)) {
+                context.registerFlowDefinition(Pipelite.defineFlow("idle")
+                    .fromSource("queue://idle", (SourceConcurrencyConfigurer c) -> c.durableInbox(false))
+                    .process("nothing", (exchange, contribution) -> { })
+                    .build());
+                journal.captureStepExchanges("idle", new StepCapture(StepCapture.MAX_DURATION, 1, 1));
+            }
         }
 
     }

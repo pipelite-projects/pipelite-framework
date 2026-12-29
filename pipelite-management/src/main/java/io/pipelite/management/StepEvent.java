@@ -30,7 +30,8 @@ import java.time.Instant;
  * @param step             the name of the step
  * @param outcome          how the step ended for this exchange; {@code null} for a start
  * @param duration         how long the step took, up to where it handed the exchange over; {@code null} for a start
- * @param exchange         what the step was given or, at its end, what it made; {@code null} unless asked for
+ * @param exchange         what the step was given or, at its end, what it made; {@code null} unless asked for, for
+ *                         every flow by the recording options or for one with a capture
  * @param exceptionType    the class of what failed; {@code null} unless the step failed
  * @param exceptionMessage its message; {@code null} unless the step failed
  */

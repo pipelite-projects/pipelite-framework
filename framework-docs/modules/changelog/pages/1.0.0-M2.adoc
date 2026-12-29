@@ -135,6 +135,9 @@ until it is asked for. See xref:core:management.adoc#_execution_events[Managemen
 * *Step events.* Through `pipelite-management` the start and the end of every step can be recorded too, with how long
 it took and how it ended, and on request the headers and the payload before and after it. See
 xref:core:management.adoc#_what_each_step_did[Management].
+* *The data of the steps of one flow.* While the application runs, the headers and the payload can be kept in the step
+events of one flow only, for a limited time, number of exchanges and size. See
+xref:core:management.adoc#_the_data_of_the_steps_of_one_flow[Management].
 * *Reading the exchanges.* Through `pipelite-management` the headers, the payload and the idempotency key of the
 exchanges the flows are working on can be read, and of the last ones that ended when asked for. An `ExchangeMask` hides
 what must not leave the application, from these and from the events and the dead letter queue. See

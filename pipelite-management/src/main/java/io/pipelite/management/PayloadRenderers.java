@@ -34,18 +34,26 @@ final class PayloadRenderers {
     }
 
     RenderedPayload render(Object payload) {
-        if (payload == null) {
-            return new RenderedPayload(null, BuiltInPayloadRendering.JSON, "null", null);
-        }
+        return render(payload, BuiltInPayloadRendering.MAX_LENGTH, BuiltInPayloadRendering.TOO_LARGE);
+    }
+
+    /**
+     * The payload as a text of {@code maxLength} characters at most; a longer one is not shown, and {@code tooLarge}
+     * says so. What the built-in rendering handles is not copied or written beyond that length.
+     */
+    RenderedPayload render(Object payload, int maxLength, String tooLarge) {
         final String javaType = typeOf(payload);
+        if (payload == null) {
+            return shown(javaType, new PayloadText(BuiltInPayloadRendering.JSON, "null"), maxLength, tooLarge);
+        }
         try {
             for (PayloadRenderer renderer : added) {
                 final Optional<PayloadText> rendered = renderer.render(payload);
                 if (rendered.isPresent()) {
-                    return shown(javaType, rendered.get());
+                    return shown(javaType, rendered.get(), maxLength, tooLarge);
                 }
             }
-            return shown(javaType, builtIn.render(payload));
+            return shown(javaType, builtIn.render(payload, maxLength, tooLarge), maxLength, tooLarge);
         } catch (NotShownException notShown) {
             return notShown(javaType, notShown.getMessage());
         } catch (Exception | LinkageError | StackOverflowError failure) {
@@ -54,9 +62,9 @@ final class PayloadRenderers {
         }
     }
 
-    private static RenderedPayload shown(String javaType, PayloadText rendered) {
-        if (rendered.text().length() > BuiltInPayloadRendering.MAX_LENGTH) {
-            return notShown(javaType, BuiltInPayloadRendering.TOO_LARGE);
+    private static RenderedPayload shown(String javaType, PayloadText rendered, int maxLength, String tooLarge) {
+        if (rendered.text().length() > maxLength) {
+            return notShown(javaType, tooLarge);
         }
         return new RenderedPayload(javaType, rendered.contentType(), rendered.text(), null);
     }

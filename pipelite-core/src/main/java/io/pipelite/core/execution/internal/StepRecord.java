@@ -24,11 +24,11 @@ import java.time.Instant;
 /**
  * A step of a run that began, when {@code outcome} is {@code null}, or ended. {@code exchange} and {@code payload} are
  * what the step was given or, at its end, what it made: they are those of the running flow, to be read only during the
- * call that receives the record.
+ * call that receives the record. {@code carried} is, at the end of a step, what the sink returned for its start.
  */
 public record StepRecord(Instant time, String flowName, Lineage lineage, int attempt, String step, RunOutcome outcome,
                          Duration duration, ExchangeImpl exchange, Object payload, String exceptionType,
-                         String exceptionMessage) {
+                         String exceptionMessage, Object carried) {
 
     public boolean isStart() {
         return outcome == null;
