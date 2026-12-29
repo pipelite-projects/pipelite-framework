@@ -22,6 +22,7 @@ import io.pipelite.core.flow.execution.dump.FlowExecutionDumpInMemoryRepository;
 import io.pipelite.core.flow.execution.inbox.SegmentedLogDurableInboxProvider;
 import io.pipelite.dsl.Exchange;
 import io.pipelite.dsl.definition.FlowDefinition;
+import io.pipelite.dsl.definition.SourceConcurrencyConfigurer;
 import org.awaitility.Awaitility;
 import org.junit.After;
 import org.junit.Assert;
@@ -32,11 +33,14 @@ import org.junit.rules.TemporaryFolder;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 public class StepCaptureTest {
 
@@ -195,6 +199,30 @@ public class StepCaptureTest {
         final StepCaptureStatus status = journal.findStepCapture("orders").orElseThrow();
         Assert.assertEquals(StepCaptureEnd.EXCHANGES_REACHED, status.end());
         Assert.assertEquals(1, status.exchanges());
+    }
+
+    @Test
+    public void theLimitOfExchangesHoldsWithManyWorkers() {
+        register(Pipelite.defineFlow("orders")
+            .fromSource("queue://orders", (SourceConcurrencyConfigurer c) -> c.concurrency(4))
+            .process("charge", (exchange, contribution) -> { })
+            .process("ship", (exchange, contribution) -> { })
+            .build());
+        final ExecutionJournal journal = recordSteps();
+        journal.captureStepExchanges("orders", new StepCapture(Duration.ofMinutes(5), 5, 10_000));
+
+        for (int i = 0; i < 40; i++) {
+            supply("orders", "order-" + i);
+        }
+
+        Awaitility.await().atMost(10, TimeUnit.SECONDS)
+            .until(() -> journal.stepEventsAfter(0, 1000).events().size() == 160);
+        final Map<String, Long> copiesByExchange = journal.stepEventsAfter(0, 1000).events().stream()
+            .filter(event -> event.exchange() != null)
+            .collect(Collectors.groupingBy(event -> event.lineage().exchangeId(), Collectors.counting()));
+        Assert.assertEquals(5, copiesByExchange.size());
+        // the start and the end of both steps
+        Assert.assertEquals(Set.of(4L), Set.copyOf(copiesByExchange.values()));
     }
 
     @Test
