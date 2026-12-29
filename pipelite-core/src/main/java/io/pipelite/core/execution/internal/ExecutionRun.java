@@ -51,6 +51,7 @@ public final class ExecutionRun {
     private String openStep;
     private ExchangeImpl openExchange;
     private long openedNanos;
+    private Object openCarried;
 
     private ExecutionRun(ExecutionSink sink, String flowName, ExchangeImpl exchange, int attempt) {
         this.sink = sink;
@@ -172,9 +173,10 @@ public final class ExecutionRun {
         }
         openStep = step;
         openExchange = next;
+        openCarried = report(new StepRecord(Instant.now(), flowName, lineage, attempt, step, null, null, next,
+            next.getInputPayloadAs(Object.class), null, null, null));
+        // what recording the start takes is not time of the step
         openedNanos = System.nanoTime();
-        report(new StepRecord(Instant.now(), flowName, lineage, attempt, step, null, null, next,
-            next.getInputPayloadAs(Object.class), null, null));
     }
 
     // before the error handling, so that the time of the step is its own
@@ -201,18 +203,21 @@ public final class ExecutionRun {
 
     private void close(RunOutcome ended, ExchangeImpl with, Object payload, String type, String message) {
         final String step = openStep;
+        final Object carried = openCarried;
         openStep = null;
         openExchange = null;
+        openCarried = null;
         report(new StepRecord(Instant.now(), flowName, lineage, attempt, step, ended,
-            Duration.ofNanos(System.nanoTime() - openedNanos), with, payload, type, message));
+            Duration.ofNanos(System.nanoTime() - openedNanos), with, payload, type, message, carried));
     }
 
     // what listens to the steps never fails them
-    private void report(StepRecord record) {
+    private Object report(StepRecord record) {
         try {
-            sink.step(record);
+            return sink.step(record);
         } catch (RuntimeException | StackOverflowError failure) {
             sysLogger.warn("Unable to record what a step of flow '{}' did", flowName, failure);
+            return null;
         }
     }
 

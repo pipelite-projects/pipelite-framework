@@ -18,6 +18,7 @@ package io.pipelite.management;
 import io.pipelite.common.support.Preconditions;
 import io.pipelite.core.context.PipeliteContext;
 import io.pipelite.core.context.internal.InternalPipeliteContext;
+import io.pipelite.core.context.internal.ReservedNames;
 import io.pipelite.dsl.definition.FlowDefinition;
 
 import java.util.Collection;
@@ -275,7 +276,9 @@ public final class PipeliteManagement {
      */
     public ExecutionJournal recordExecutions(RecordingOptions options) {
         Preconditions.notNull(options, "options is required and cannot be null");
-        return ExecutionJournal.of(context.getExecutionProbe(), options, masking(), renderers());
+        return ExecutionJournal.of(context.getExecutionProbe(), options, masking(), renderers(),
+            flowName -> !ReservedNames.RETRY_CHANNEL.equals(flowName)
+                && context.getFlowDefinition(flowName).isPresent());
     }
 
     /**

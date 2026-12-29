@@ -69,11 +69,18 @@ final class BuiltInPayloadRendering {
 
     private final ObjectMapper mapper = createMapper();
 
-    PayloadText render(Object payload) {
+    /** Fails with {@code tooLarge} as soon as it sees that the text would be longer than {@code maxLength}. */
+    PayloadText render(Object payload, int maxLength, String tooLarge) {
         if (payload instanceof CharSequence characters) {
+            if (characters.length() > maxLength) {
+                throw new NotShownException(tooLarge);
+            }
             return text(characters.toString());
         }
         if (payload instanceof byte[] bytes) {
+            if (bytes.length > maxLength) {
+                throw new NotShownException(tooLarge);
+            }
             return bytes(bytes);
         }
         if (READ_ONCE_TYPES.stream().anyMatch(type -> type.isInstance(payload))) {
@@ -82,13 +89,10 @@ final class BuiltInPayloadRendering {
         if (payload instanceof Path || payload instanceof File) {
             return new PayloadText(TEXT, payload.toString());
         }
-        return json(payload);
+        return json(payload, maxLength, tooLarge);
     }
 
     private PayloadText text(String text) {
-        if (text.length() > MAX_LENGTH) {
-            throw new NotShownException(TOO_LARGE);
-        }
         final String start = text.stripLeading();
         if ((start.startsWith("{") || start.startsWith("[")) && isJson(text)) {
             return new PayloadText(JSON, text);
@@ -100,9 +104,6 @@ final class BuiltInPayloadRendering {
     }
 
     private PayloadText bytes(byte[] bytes) {
-        if (bytes.length > MAX_LENGTH) {
-            throw new NotShownException(TOO_LARGE);
-        }
         try {
             final String decoded = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
             if (decoded.chars().noneMatch(c -> Character.isISOControl(c) && c != '\t' && c != '\n' && c != '\r')) {
@@ -135,13 +136,13 @@ final class BuiltInPayloadRendering {
         }
     }
 
-    private PayloadText json(Object payload) {
-        final BoundedWriter out = new BoundedWriter();
+    private PayloadText json(Object payload, int maxLength, String tooLarge) {
+        final BoundedWriter out = new BoundedWriter(maxLength);
         try {
             mapper.writeValue(out, payload);
         } catch (IOException | RuntimeException failure) {
             if (out.full) {
-                throw new NotShownException(TOO_LARGE);
+                throw new NotShownException(tooLarge);
             }
             for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
                 if (cause instanceof NotShownException notShown) {
@@ -180,13 +181,18 @@ final class BuiltInPayloadRendering {
     private static final class BoundedWriter extends Writer {
 
         private final StringBuilder text = new StringBuilder();
+        private final int maxLength;
         private boolean full;
+
+        private BoundedWriter(int maxLength) {
+            this.maxLength = maxLength;
+        }
 
         @Override
         public void write(char[] buffer, int offset, int length) throws IOException {
-            if (full || text.length() + length > MAX_LENGTH) {
+            if (full || text.length() + length > maxLength) {
                 full = true;
-                throw new IOException(TOO_LARGE);
+                throw new IOException("too large");
             }
             text.append(buffer, offset, length);
         }

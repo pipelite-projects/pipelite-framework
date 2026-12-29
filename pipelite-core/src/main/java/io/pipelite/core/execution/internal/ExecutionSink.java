@@ -32,8 +32,13 @@ public interface ExecutionSink {
         return false;
     }
 
-    /** A step began or ended. Called by the thread that runs the step, which waits for it. */
-    default void step(StepRecord record) {
+    /**
+     * A step began or ended. Called by the thread that runs the step, which waits for it. What is returned for a start
+     * is handed back with the end of the same step, as {@link StepRecord#carried()}: it is how what is decided when a
+     * step begins holds for its end.
+     */
+    default Object step(StepRecord record) {
+        return null;
     }
 
 }

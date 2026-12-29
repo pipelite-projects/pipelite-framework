@@ -286,12 +286,14 @@ shows in the end of the run: the step that failed is `FAILED`.
 * Step events have their own numbering and their own buffer, as large as the other, so that they do not push the
 execution events out of it.
 * A `split` step lasts as long as its elements, and each element has a run of its own that begins from that step.
-* With `withStepExchanges(true)` each event also has the headers and the payload, at the start those the step was given
-and at the end what it made, as they were at that moment. The <<_hiding_data,exchange mask>> applies when they are read.
+* With `withStepExchanges(true)` each event of every flow also has the headers and the payload, at the start those the
+step was given and at the end what it made, as they were at that moment. The <<_hiding_data,exchange mask>> applies when
+they are read. To have them for one flow and for a while, see
+<<_the_data_of_the_steps_of_one_flow,the capture of a flow>>.
 
 The thread that runs the step records its events: it does not wait for who reads them, but it does copy and render what
 is asked for, getters of the payload included. Ask for the exchanges while investigating. Memory allocated, with the
-same benchmark:
+same benchmark, with the exchanges of every step:
 
 [cols="2,1,1,1"]
 |===
@@ -302,6 +304,54 @@ same benchmark:
 |===
 
 The payloads of the benchmark are numbers: what is kept of yours weighs what it weighs.
+
+=== The data of the steps of one flow
+
+While the application runs, a journal that records step events can be told to keep the headers and the payload of the
+steps of one flow, for a while:
+
+[source,java]
+----
+ExecutionJournal journal = management.recordExecutions(RecordingOptions.defaults().withStepEvents(true));
+// ... later, while investigating
+journal.captureStepExchanges("orders",
+    new StepCapture(Duration.ofMinutes(5), 100, 64 * 1024));  // duration, exchanges, characters of a copy
+
+journal.findStepCapture("orders");                  // on or why it ended, limits, since when, exchanges taken
+journal.stopCapturingStepExchanges("orders");       // or let a limit end it
+----
+
+The step events of that flow then have their `exchange()`, as with `withStepExchanges(true)`. The steps of the other
+flows copy and render nothing: they allocate what they allocate with step events alone.
+
+[cols="1,3"]
+|===
+|Limit |When it is reached
+
+|`duration`, up to one day
+|Nothing more is copied.
+
+|`maxExchanges`, up to 100000
+|No other exchange is taken. The ones taken are still followed, so that each has all its steps, retries and resumes after
+a barrier included, in the steps that start before the duration is over. An element of a `split` and what an
+`aggregate` releases are exchanges of their own, and count.
+
+|`maxCharacters`, up to 1048576
+|It is the size of one copy: the names and values of the headers and the text of the payload together. A larger one is not
+kept, `payload().notShownReason()` says why, and the capture goes on. The headers are kept if they fit, else there are
+none.
+|===
+
+* The limits are checked before the data is kept. A string, bytes or an object that Jackson writes are not copied beyond
+`maxCharacters`; the text made by a <<_payloads,renderer of yours>> can only be measured once it is made.
+* A step that starts while the capture is on has the data at its start and at its end, even if the capture ends, or is
+turned off, while it runs. A step already running when it is turned on has none.
+* `StepCaptureStatus.end()` is `null` while exchanges are taken, then `STOPPED`, `DURATION_ELAPSED` or
+`EXCHANGES_REACHED`. Turning the capture on again starts over, with new limits and no exchange taken.
+* What was captured stays in the events after the capture ends, until newer events take their place or the journal is
+dropped. The <<_hiding_data,exchange mask>> applies when it is read.
+* `journal.close()` ends the captures. A journal recording with `withStepExchanges(true)` has the data of every flow
+already, and `captureStepExchanges` throws `IllegalStateException`.
 
 == Reading the exchanges
 
