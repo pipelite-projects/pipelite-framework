@@ -29,6 +29,16 @@ import org.slf4j.LoggerFactory;
  */
 public final class ExecutionRun {
 
+    /** Where the exchange of a run comes from. */
+    enum Origin {
+        /** A source of the flow gives it. */
+        SOURCE,
+        /** A step of the flow made it: an element of a split, what an aggregate releases. */
+        STEP,
+        /** It entered the flow in an earlier run. */
+        EARLIER_RUN
+    }
+
     private static final ThreadLocal<ExecutionRun> CURRENT = new ThreadLocal<>();
 
     private static final Logger sysLogger = LoggerFactory.getLogger(ExecutionRun.class);
@@ -37,6 +47,7 @@ public final class ExecutionRun {
     private final String flowName;
     private final Lineage lineage;
     private final int attempt;
+    private final Origin origin;
     private final Instant startedAt;
 
     private RunOutcome outcome = RunOutcome.COMPLETED;
@@ -53,12 +64,13 @@ public final class ExecutionRun {
     private long openedNanos;
     private Object openCarried;
 
-    private ExecutionRun(ExecutionSink sink, String flowName, ExchangeImpl exchange, int attempt) {
+    private ExecutionRun(ExecutionSink sink, String flowName, ExchangeImpl exchange, int attempt, Origin origin) {
         this.sink = sink;
         this.flowName = flowName;
         this.exchange = exchange;
         this.lineage = Lineage.of(exchange);
         this.attempt = attempt;
+        this.origin = origin;
         this.startedAt = Instant.now();
         this.stepsRecorded = sink.recordsSteps();
     }
@@ -79,6 +91,25 @@ public final class ExecutionRun {
         return startedAt;
     }
 
+    /**
+     * Whether this run goes on with an exchange that entered the flow in an earlier one (a retry, the resumption after a
+     * barrier, a resubmission from the dead letter queue) instead of one that enters the flow now.
+     */
+    public boolean isResumption() {
+        return origin == Origin.EARLIER_RUN;
+    }
+
+    /**
+     * The payload the flow is given with this run, which its first step receives. It is read off {@link #exchange()}:
+     * to be asked before that step.
+     */
+    public Object givenPayload() {
+        // what a step makes goes on as the next exchange of the flow, which takes the output if there is one
+        final boolean output = origin == Origin.STEP
+            && exchange.getOutput() != null && exchange.getOutput().hasPayload();
+        return output ? exchange.getOutput().getPayloadAs(Object.class) : exchange.getInputPayloadAs(Object.class);
+    }
+
     /** The last step reached, {@code null} before the first. */
     public String step() {
         return lastStep;
@@ -94,9 +125,10 @@ public final class ExecutionRun {
         return outcome;
     }
 
-    static void run(ExecutionSink sink, String flowName, ExchangeImpl exchange, int attempt, Runnable body) {
+    static void run(ExecutionSink sink, String flowName, ExchangeImpl exchange, int attempt, Origin origin,
+                    Runnable body) {
         final ExecutionRun outer = CURRENT.get();
-        final ExecutionRun run = new ExecutionRun(sink, flowName, exchange, attempt);
+        final ExecutionRun run = new ExecutionRun(sink, flowName, exchange, attempt, origin);
         final long startedNanos = System.nanoTime();
         sink.started(run);
         ExecutionProbe.report(sink, new ExecutionRecord(run.startedAt, flowName, run.lineage, attempt, null, null,
@@ -133,7 +165,7 @@ public final class ExecutionRun {
             body.run();
             return;
         }
-        run(current.sink, current.flowName, exchange, 1, body);
+        run(current.sink, current.flowName, exchange, 1, Origin.STEP, body);
     }
 
     public static void stepReached(String step, ExchangeImpl exchange) {

@@ -166,7 +166,7 @@ public final class AggregateMaintenanceService extends AbstractService {
         target.setFlowName(flow.getName());
         target.setProcessorName("aggregate-timeout");
         final ExecutionProbe probe = context.getExecutionProbe();
-        final FlowNode recorded = probe == null ? target : probe.recording(flow.getName(), 1, target);
+        final FlowNode recorded = probe == null ? target : probe.recordingMade(flow.getName(), target);
         if (flow.isConsumerOfType(EventDrivenConsumerService.class)) {
             flow.getConsumerAs(EventDrivenConsumerService.class).resumeAt(recorded, exchange, onComplete);
         } else {

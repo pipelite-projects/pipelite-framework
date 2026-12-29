@@ -253,12 +253,12 @@ Memory allocated, on Java 21:
 |===
 | |Without this feature |Not recording |Recording |Recording, with exchange snapshots
 
-|One exchange per message |21.3 KB |21.2 KB |21.7 KB |21.8 KB
-|One element of a `split` |5.74 KB |5.76 KB |6.21 KB |6.30 KB
+|One exchange per message |21.3 KB |21.2 KB |21.7 KB |22.3 KB
+|One element of a `split` |5.74 KB |5.76 KB |6.21 KB |6.78 KB
 |===
 
 Recording allocates about 450 bytes more for each run, for its two events, and <<_reading_the_exchanges,exchange
-snapshots>> about 100 more. The finished runs that are kept are memory held, not allocated: what they weigh depends on
+snapshots>> about 500 more. The finished runs that are kept are memory held, not allocated: what they weigh depends on
 their exchanges.
 
 No figure is given for the time: on the machine used, each start of the JVM settled on one of two speeds (about 12 or
@@ -376,16 +376,41 @@ headers, the class of the payload and the idempotency key and, for a run that en
 <<_execution_events,events>>.
 
 * What is read is the exchange as the step it is at, or the last one it reached, received it, with the changes made to
-it since. Each step is given an exchange of its own, so what an earlier step received is not kept.
-* Nothing is copied until it is asked for. A running exchange is read while its step works on it: what is read is not
-a consistent picture, and a payload that is being changed may not be rendered. An object changed after its run ended is
-shown as it is now.
+it since. Each step is given an exchange of its own, so what an earlier step received is not kept, apart from
+<<_what_an_exchange_entered_its_flow_with,what the exchange entered its flow with>>.
+* But for the headers an exchange enters a flow with, nothing is copied until it is asked for. A running exchange is
+read while its step works on it: what is read is not a consistent picture, and a payload that is being changed may not
+be rendered. An object changed after its run ended is shown as it is now.
 * An exchange is found while a run on it is going on, or among the last runs that ended: the events of a run that is no
 longer kept are still there, its exchange is not. With `keepingFinished(0)`, an exchange that ends between two calls is
 not found by the second.
-* `keepingFinished(n)` keeps the exchanges themselves, payload included, in memory: up to 100000.
+* `keepingFinished(n)` keeps the exchanges themselves, payload included, in memory, with what they entered their flow
+with: up to 100000.
 * While a `split` works, both the exchange that is split and the element are running.
 * The properties of an exchange are internal to the framework and are not given.
+
+=== What an exchange entered its flow with
+
+The headers and the payload an exchange had before the first step of a flow ran are read with the name of the flow and
+the id of the exchange:
+
+[source,java]
+----
+journal.inspectEntered(running.flowName(), id).ifPresent(entered -> System.out.println(entered.headers()));
+journal.inspectEnteredPayload(running.flowName(), id).ifPresent(payload -> System.out.println(payload.text()));
+----
+
+* The headers are a copy, taken before the first step. The payload is the object itself, not a copy of it: one that a
+step changes in place is read changed, while the payload a step replaces is not.
+* It stays the same across the retries of the exchange in that flow, the resumption after a `barrier` and a
+resubmission from the dead letter queue.
+* An element of a `split` and what an `aggregate` releases have their own: what they go on with.
+* The flow is asked for because an id can be used again by a later flow of the same execution.
+* It is kept as long as a run of the exchange in that flow is: while one goes on, or among the last ones that ended. A
+retry or a resumption that starts when no earlier run is kept any more, or was never recorded, has none:
+`inspectEntered` is then empty, and a later state is never given in its place. With flows that retry or wait at a
+barrier, keep enough finished runs with `keepingFinished(n)`.
+* The mask applies to it as to the rest.
 
 == Hiding data
 
