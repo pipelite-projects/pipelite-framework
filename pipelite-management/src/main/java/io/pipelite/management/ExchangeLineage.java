@@ -19,7 +19,7 @@ import java.util.List;
 
 /**
  * Where an exchange comes from: what links the exchanges that are part of the same piece of work, across flows,
- * splits, retries and aggregates.
+ * splits, retries and aggregates, and across an external system when its sink and its source are told to.
  *
  * @param executionId              the execution it belongs to
  * @param exchangeId               its id, the same in every step of a flow

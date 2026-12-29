@@ -20,6 +20,7 @@ import io.pipelite.spi.endpoint.Endpoint;
 import io.pipelite.core.consumer.internal.EventDrivenConsumer;
 import io.pipelite.core.consumer.internal.EventDrivenConsumerService;
 import io.pipelite.core.consumer.internal.HeaderPropagationAware;
+import io.pipelite.core.exchange.internal.ExchangeImpl;
 import io.pipelite.core.exchange.internal.HeaderSelection;
 import io.pipelite.spi.source.EventSource;
 import io.pipelite.spi.source.SourceContext;
@@ -112,8 +113,8 @@ final class EventSourceService extends EventDrivenConsumerService implements Hea
 
         @Override
         public Exchange newExchange(Object payload, Map<String, String> transportHeaders) {
-            final Exchange exchange = exchangeFactory.createExchange(payload);
-            headerSelection.select(transportHeaders).forEach(exchange::putHeader);
+            final ExchangeImpl exchange = exchangeFactory.createExchange(payload);
+            headerSelection.receive(transportHeaders, exchange);
             return exchange;
         }
 

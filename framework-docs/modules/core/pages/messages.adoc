@@ -84,6 +84,68 @@ NOTE: `propagateHeaders(...)` exists only on the settings of an endpoint that ha
 
 Besides its headers, what a channel adapter knows about the request or the record is offered in the same way, with names of its own: see xref:channel-adapters:http.adoc#_headers_of_the_request[HTTP] and xref:channel-adapters:kafka.adoc#_headers_of_the_record[Kafka].
 
+== Continuing an execution across an external system
+
+An xref:management.adoc#_following_an_execution[execution] is followed through everything that stays inside the application. At an external system it ends, unless both sides say otherwise: the sink that writes a message says which execution it is part of, and the source that reads it goes on with it.
+
+[source,java]
+----
+Pipelite.defineFlow("orders")
+    .fromSource("queue://orders")
+    .toSink("kafka://order-events", (KafkaSinkConfigurer c) -> c.propagateExecution())
+    .build();
+
+Pipelite.defineFlow("billing")
+    .fromSource("kafka://order-events", (KafkaSourceConfigurer c) -> c.continueExecution())
+    .process("bill", (exchange, contribution) -> {
+        // ...
+    })
+    .build();
+----
+
+What `billing` begins for a record is an exchange of the same execution, child of the one of `orders` that sent it, as if a `queue://` had been between them. The two flows can be in one application or in two.
+
+`propagateExecution()` is on the settings of a `kafka://` sink, `continueExecution()` on those of a `kafka://` and of an `http://` source. The message carries two headers, whose names are also the constants of `ExecutionHeaders`:
+
+[cols="2,3"]
+|===
+|Header |Value
+
+|`Pipelite-Execution-Id`
+|The execution.
+
+|`Pipelite-Parent-Exchange-Id`
+|The id of the exchange that sends the message.
+|===
+
+* *Off by default, on both sides.* An id that comes from outside is not to be trusted unless the flow says so. Continue only from a system whose writers you trust: whoever can write to it can say that its messages are part of any execution.
+* *A source continues a message that has both headers with an id:* from 1 to 64 characters among the ASCII letters and digits, `-` and `_`. The names are read ignoring the case. Any other message begins an execution, as usual.
+* *Each time a flow takes a record is an exchange of its own.* A record delivered again, or read by two consumer groups, gives one exchange for each time, all in the same execution and with the same parent.
+* *A flow reads what it read before.* The two are not headers of the exchange: they need not be in `propagateHeaders(...)`, and `h.all()` leaves them out of a source that continues. A source that does not continue treats them as any other header.
+* *A sink that propagates says what it sends from,* whatever headers of the same names the exchange has.
+* *Only a source and a sink.* As with `propagateHeaders(...)`, what `toRoute(...)`, `toRecipientList(...)`, `wireTap(...)`, an error channel or `supplyExchange` send to a `kafka://` URL carries neither header.
+* *An `aggregate` sends one execution.* What it releases sends the execution of its first contribution; the related ones do not travel.
+* *Two applications that continue each other's executions need different node ids,* as two instances of one do, so that their ids never collide: see xref:overview:multiple-instances.adoc#_a_node_id_for_each_instance[A node id for each instance].
+
+=== Sending the headers yourself
+
+A client that is not Pipelite can send the two headers too: the execution, and an id of its own for what it sends. A UUID is a valid id.
+
+There is no `http://` sink, so a step that calls another application over HTTP writes them on its request. While a step runs, their values are in the MDC:
+
+[source,java]
+----
+final HttpRequest request = HttpRequest.newBuilder(uri)
+    .header(ExecutionHeaders.EXECUTION_ID, MDC.get("pipelite.executionId"))
+    .header(ExecutionHeaders.PARENT_EXCHANGE_ID, MDC.get("pipelite.exchangeId"))
+    .POST(HttpRequest.BodyPublishers.ofString(body))
+    .build();
+----
+
+=== W3C Trace Context
+
+The two headers are not the `traceparent` of https://www.w3.org/TR/trace-context/[W3C Trace Context]. The ids of Pipelite are not trace ids, and tracing agents write `traceparent` on the messages they send, so it would not stay what the sender said. To have a trace travel as well, name `traceparent` in `propagateHeaders(...)`.
+
 == Headers vs. payload
 
 Both travel through the flow together, but for different reasons:

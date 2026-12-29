@@ -16,6 +16,7 @@
 package io.pipelite.components.http;
 
 import io.pipelite.dsl.definition.SourceConfigurer;
+import io.pipelite.dsl.headers.ContinuesExecution;
 import io.pipelite.dsl.headers.HeaderPropagation;
 import io.pipelite.dsl.headers.PropagatesHeaders;
 
@@ -33,10 +34,11 @@ import java.util.Map;
  * was declared but never actually consulted anywhere (issue #62) - a single hardcoded
  * {@code [POST, PUT]} allow-list shared by every resource, not a real per-endpoint restriction.
  */
-public final class HttpSourceConfigurer extends SourceConfigurer implements PropagatesHeaders {
+public final class HttpSourceConfigurer extends SourceConfigurer implements PropagatesHeaders, ContinuesExecution {
 
     private String method;
     private HeaderPropagation headerPropagation = HeaderPropagation.none();
+    private boolean executionContinuation;
 
     public HttpSourceConfigurer method(String method) {
         this.method = method;
@@ -51,6 +53,16 @@ public final class HttpSourceConfigurer extends SourceConfigurer implements Prop
     @Override
     public void setHeaderPropagation(HeaderPropagation propagation) {
         this.headerPropagation = propagation;
+    }
+
+    @Override
+    public boolean executionContinuation() {
+        return executionContinuation;
+    }
+
+    @Override
+    public void setExecutionContinuation(boolean continuation) {
+        this.executionContinuation = continuation;
     }
 
     @Override

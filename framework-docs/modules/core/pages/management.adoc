@@ -167,8 +167,8 @@ Every exchange carries what links it to the others that are part of the same pie
 the retries and in the dead letter queue, so it survives a restart. It is there whether or not `pipelite-management`
 is used, and an application does not have to do anything for it.
 
-`executionId`:: the execution, which begins when a flow takes an exchange that no flow had: from a source, or from the
-application.
+`executionId`:: the execution, which begins when a flow takes an exchange that no flow had, from a source or from the
+application, and that does not continue one.
 `exchangeId`:: the exchange in a flow, the same in every step. It is the `pipelite.exchangeId` of the logs.
 `parentExchangeId`:: the exchange this one was made from, `null` for the first of an execution.
 
@@ -188,10 +188,14 @@ application.
 |what an `aggregate` releases
 |the execution of the first contribution, a new exchange, child of the first contribution; the other executions are in
 `relatedExecutionIds` and the other contributions in `relatedParentExchangeIds`
+
+|to an external system, from a sink with `propagateExecution()` to a source with `continueExecution()`
+|same execution, a new exchange, child of the sender
 |===
 
-An execution does not go through an external system: what a Kafka or HTTP source receives begins a new one, even if
-Pipelite sent it.
+Without those two settings an execution does not go through an external system: what a Kafka or HTTP source receives
+begins a new one, even if Pipelite sent it. See
+xref:messages.adoc#_continuing_an_execution_across_an_external_system[Continuing an execution across an external system].
 
 The lineage is on a `DeadLetter`, `deadLetter.lineage()`, and on each <<_execution_events,execution event>>.
 
@@ -335,6 +339,10 @@ it, gives it an exchange that comes from no other. These are not taken:
 the flow it starts at. The <<_the_shape_of_a_flow,shape of the flows>> says which flows feed which;
 * an execution that started before the capture was turned on, also when a retry of it or a hand-off comes later.
 
+For the application, an execution that a source xref:messages.adoc#_continuing_an_execution_across_an_external_system[continues
+from an external system] also starts at the flow of that source, which is where it reaches it. The capture of that flow
+takes it, even if another flow of the same application sent the message.
+
 What belongs to an execution is what its <<_following_an_execution,lineage>> says, so its hand-offs between flows, the
 elements of a `split`, its retries, the resumption after a `barrier` and a resubmission from the dead letter queue are
 captured with it.
@@ -344,7 +352,8 @@ them is followed. Its data then has what the others contributed too, and it keep
 contribution: the followed one is that or is among `relatedExecutionIds`. The steps the others did before the
 `aggregate` are not captured.
 * What goes out through an external adapter and comes back is a new execution, taken only if it starts at a captured
-flow.
+flow. With `propagateExecution()` and `continueExecution()` it is the same execution, followed as after any hand-off, as
+long as it comes back to the same application.
 
 [cols="1,3"]
 |===

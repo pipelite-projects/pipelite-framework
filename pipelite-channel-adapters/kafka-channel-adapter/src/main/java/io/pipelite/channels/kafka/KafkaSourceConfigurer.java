@@ -16,6 +16,7 @@
 package io.pipelite.channels.kafka;
 
 import io.pipelite.dsl.definition.SourceConfigurer;
+import io.pipelite.dsl.headers.ContinuesExecution;
 import io.pipelite.dsl.headers.HeaderPropagation;
 import io.pipelite.dsl.headers.PropagatesHeaders;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -34,11 +35,12 @@ import java.util.Map;
  * exactly as before, unaware whether that value came from a literal query string or was
  * synthesized from this configurer.
  */
-public final class KafkaSourceConfigurer extends SourceConfigurer implements PropagatesHeaders {
+public final class KafkaSourceConfigurer extends SourceConfigurer implements PropagatesHeaders, ContinuesExecution {
 
     private String groupId;
     private String autoOffsetReset;
     private HeaderPropagation headerPropagation = HeaderPropagation.none();
+    private boolean executionContinuation;
 
     public KafkaSourceConfigurer groupId(String groupId) {
         this.groupId = groupId;
@@ -58,6 +60,16 @@ public final class KafkaSourceConfigurer extends SourceConfigurer implements Pro
     @Override
     public void setHeaderPropagation(HeaderPropagation propagation) {
         this.headerPropagation = propagation;
+    }
+
+    @Override
+    public boolean executionContinuation() {
+        return executionContinuation;
+    }
+
+    @Override
+    public void setExecutionContinuation(boolean continuation) {
+        this.executionContinuation = continuation;
     }
 
     @Override

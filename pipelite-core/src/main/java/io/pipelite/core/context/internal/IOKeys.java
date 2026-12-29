@@ -98,6 +98,13 @@ public class IOKeys {
     /** The {@link #EXCHANGE_ID_PROPERTY_NAME} of the exchange this one was made from; absent on the first one. */
     public static final String PARENT_EXCHANGE_ID_PROPERTY_NAME = "X-Parent-Exchange-Id";
 
+    /**
+     * The id of an exchange that a source began as part of an execution it was told of from outside (issue #245): its
+     * parent is an exchange of the sender. It holds the id so that it says nothing of the exchanges made from that one,
+     * which inherit the property and have other ids.
+     */
+    public static final String EXTERNALLY_CONTINUED_EXCHANGE_ID_PROPERTY_NAME = "X-Externally-Continued-Exchange-Id";
+
     /** The other executions an aggregate joined into this one, a list. */
     public static final String RELATED_EXECUTION_IDS_PROPERTY_NAME = "X-Related-Execution-Ids";
 

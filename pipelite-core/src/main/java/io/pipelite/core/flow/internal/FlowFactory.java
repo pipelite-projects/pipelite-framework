@@ -156,7 +156,8 @@ public class FlowFactory {
             final Producer adapterProducer = toEndpoint.createProducer();
             producerRegistrar.accept(adapterProducer);
             reportStatusOf(flowName, true, adapterProducer);
-            final HeaderSelection sinkHeaders = new HeaderSelection(endpointFactory.headerPropagationOf(toEndpoint));
+            final HeaderSelection sinkHeaders = new HeaderSelection(endpointFactory.headerPropagationOf(toEndpoint),
+                endpointFactory.executionPropagationOf(toEndpoint).orElse(false));
             final ProducerNode producer = new ProducerNode(adapterProducer, sinkHeaders);
 
             producer.setFlowName(flowName);
@@ -254,10 +255,14 @@ public class FlowFactory {
         }
     }
 
-    /** Which headers of what the source receives go on the exchange, as the flow declared (issue #171). */
+    /**
+     * Which headers of what the source receives go on the exchange (issue #171), and whether the execution its message
+     * tells of goes on (issue #245), as the flow declared.
+     */
     private void wireHeaderPropagation(Consumer consumer, Endpoint sourceEndpoint) {
         if (consumer instanceof HeaderPropagationAware aware) {
-            aware.setHeaderSelection(new HeaderSelection(endpointFactory.headerPropagationOf(sourceEndpoint)));
+            aware.setHeaderSelection(new HeaderSelection(endpointFactory.headerPropagationOf(sourceEndpoint),
+                endpointFactory.executionContinuationOf(sourceEndpoint).orElse(false)));
         }
     }
 

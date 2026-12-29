@@ -71,6 +71,17 @@ A header that the client sent with several values arrives as one value, with the
 
 WARNING: The query can carry tokens, and a header `Authorization`. Ask only for what the flow needs, since the headers of the exchange are written to disk with it.
 
+=== Continuing an execution
+
+With `continueExecution()` a request that has the headers `Pipelite-Execution-Id` and `Pipelite-Parent-Exchange-Id` goes on with that execution, see xref:core:messages.adoc#_continuing_an_execution_across_an_external_system[Continuing an execution across an external system]:
+
+[source,java]
+----
+.fromSource("http://orders", (HttpSourceConfigurer c) -> c.continueExecution())
+----
+
+WARNING: The adapter does not authenticate the clients. Continue the executions only of requests that come from where you trust, through the proxy in front of it.
+
 === URL format
 
 [source]

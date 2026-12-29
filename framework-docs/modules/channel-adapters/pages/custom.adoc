@@ -271,7 +271,7 @@ fails when the context starts.
 
 What a source or a sink can be configured with that is not specific to one adapter is a *capability*: an interface that a
 concrete configurer implements, as many as its endpoint supports. The framework does not know any adapter, it asks each
-configurer which capabilities it has. Today there is one:
+configurer which capabilities it has. Today there are three:
 
 `PropagatesHeaders`::
 The endpoint has headers, so the flow can choose which of them cross the border with `propagateHeaders(...)`. Implement it in
@@ -297,6 +297,13 @@ public final class MySinkConfigurer implements SinkConfigurer, PropagatesHeaders
     }
 }
 ----
+
+`ContinuesExecution`, for the configurer of a source, and `PropagatesExecution`, for the one of a sink::
+A protocol that has headers can also carry the execution, see
+xref:core:messages.adoc#_continuing_an_execution_across_an_external_system[Continuing an execution across an external system].
+The configurer keeps the value of the capability, as above, and there is nothing else to do: the framework reads the ids
+from the headers the source passes to `SourceContext#newExchange`, and adds them to those it gives to
+`produce(Exchange, Map<String, String>)`.
 
 == Registration via classpath scan
 

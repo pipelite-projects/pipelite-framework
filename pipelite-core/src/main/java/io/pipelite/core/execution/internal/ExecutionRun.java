@@ -101,18 +101,26 @@ public final class ExecutionRun {
     }
 
     /**
-     * Whether an execution begins with this run: a source gives the flow an exchange that comes from no other one and
-     * whose execution has its id. A hand-off from a flow, an element of a split, what an aggregate releases and what
-     * goes on from an earlier run, a retry given back to the source included, belong to an execution that began
-     * before. It is read off {@link #exchange()}: to be asked before the first step.
+     * Whether an execution begins here with this run: a source gives the flow an exchange that comes from no other one
+     * and whose execution has its id, or one that goes on with an execution its message told of (issue #245), which
+     * reaches the application there. A hand-off from a flow, an element of a split, what an aggregate releases and what
+     * goes on from an earlier run, a retry given back to the source included, belong to an execution that began before.
+     * It is read off {@link #exchange()}: to be asked before the first step.
      */
     public boolean startsExecution() {
         return origin == Origin.SOURCE
-            && lineage.parentExchangeId() == null
             && lineage.executionId() != null
-            && lineage.executionId().equals(lineage.exchangeId())
+            && (lineage.parentExchangeId() == null
+                ? lineage.executionId().equals(lineage.exchangeId())
+                : isContinuedFromOutside())
             // a retry whose failed step cannot be found runs again from the source of the flow
             && exchange.getProperty(IOKeys.FLOW_EXECUTION_ATTEMPT_NUMBER_PROPERTY_NAME, Integer.class) == null;
+    }
+
+    // what is made from such an exchange inherits the property, with an id of its own
+    private boolean isContinuedFromOutside() {
+        return lineage.exchangeId() != null && lineage.exchangeId().equals(
+            exchange.getProperty(IOKeys.EXTERNALLY_CONTINUED_EXCHANGE_ID_PROPERTY_NAME, String.class));
     }
 
     /**
