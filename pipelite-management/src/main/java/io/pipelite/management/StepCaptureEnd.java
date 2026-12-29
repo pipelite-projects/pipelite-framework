@@ -15,7 +15,7 @@
  */
 package io.pipelite.management;
 
-/** Why the capture of the exchanges of the steps of a flow takes no more exchanges. */
+/** Why the capture of the executions that start at a flow takes no more executions. */
 public enum StepCaptureEnd {
 
     /** It was turned off, or the journal was closed. */
@@ -25,9 +25,9 @@ public enum StepCaptureEnd {
     DURATION_ELAPSED,
 
     /**
-     * It took as many exchanges as it was allowed to. The ones it took are still followed, in the steps that start
+     * It took as many executions as it was allowed to. The ones it took are still followed, in the steps that start
      * before the duration is over, so that each has all its steps.
      */
-    EXCHANGES_REACHED
+    EXECUTIONS_REACHED
 
 }

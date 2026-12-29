@@ -76,8 +76,8 @@ public record RecordingOptions(int capacity, boolean exchangeSnapshots, int fini
     /**
      * Keeps in each step event the headers and the payload as they were. They are copied and rendered by the thread
      * that runs the step, which calls the getters of the payload, and they stay in memory as long as the event. It is
-     * for every flow and for as long as the journal records: to have them for one flow and for a while, while the
-     * application runs, see {@link ExecutionJournal#captureStepExchanges(String, StepCapture)}.
+     * for every flow and for as long as the journal records: to have them for a while, for the executions that start at
+     * one flow, while the application runs, see {@link ExecutionJournal#captureStepExchanges(String, StepCapture)}.
      */
     public RecordingOptions withStepExchanges(boolean stepExchanges) {
         return new RecordingOptions(capacity, exchangeSnapshots, finishedKept, stepEvents, stepExchanges);

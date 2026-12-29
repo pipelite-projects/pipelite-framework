@@ -20,6 +20,7 @@ import io.pipelite.core.exchange.internal.ExchangeImpl;
 import io.pipelite.core.execution.internal.ExecutionProbe;
 import io.pipelite.core.execution.internal.ExecutionRecord;
 import io.pipelite.core.execution.internal.ExecutionSink;
+import io.pipelite.management.ExecutionCapture.CopyPlan;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -38,7 +39,7 @@ import io.pipelite.core.execution.internal.StepRecord;
  * {@link PipeliteManagement#recordExecutions(RecordingOptions)}: the last events, readable after a given one, the
  * listeners told of the new ones and, if asked for, the exchanges the flows work on. It is all in memory.
  * <p>
- * With step events, the exchanges of the steps of one flow can be captured for a while, with
+ * With step events, the exchanges of the steps of the executions that start at a flow can be captured for a while, with
  * {@link #captureStepExchanges(String, StepCapture)}.
  */
 public final class ExecutionJournal implements AutoCloseable {
@@ -48,6 +49,7 @@ public final class ExecutionJournal implements AutoCloseable {
     private static final int LISTENER_BATCH = 500;
     // for a step whose data is copied whatever its size
     private static final int ANY_SIZE = 0;
+    private static final CopyPlan EVERY_STEP = new CopyPlan(ANY_SIZE, null);
     private static final AtomicInteger listenerThreads = new AtomicInteger();
 
     private final ExecutionProbe probe;
@@ -61,7 +63,9 @@ public final class ExecutionJournal implements AutoCloseable {
     private final ExchangeRegistry exchanges;
     private final Predicate<String> flows;
     // the last capture of each flow one was turned on for, ended ones included
-    private final Map<String, FlowCapture> captures = new ConcurrentHashMap<>();
+    private final Map<String, ExecutionCapture> captures = new ConcurrentHashMap<>();
+    // the captures that may still copy something, which every step asks; replaced as a whole
+    private volatile ExecutionCapture[] following = new ExecutionCapture[0];
     private final Sink sink = new Sink();
     private final Map<ExecutionListener, Thread> listeners = new ConcurrentHashMap<>();
     private volatile boolean closed;
@@ -129,10 +133,20 @@ public final class ExecutionJournal implements AutoCloseable {
     }
 
     /**
-     * Copies from now on the headers and the payload into the step events of one flow, as
-     * {@link RecordingOptions#withStepExchanges(boolean)} does for every flow, until a limit is reached or it is turned
-     * off. A step that starts while it is on has them at its start and at its end; the other flows copy nothing. Turning
-     * it on again for the same flow starts over, with the new limits and no exchange taken.
+     * Copies from now on the headers and the payload into the step events of the executions that start at a flow: the
+     * steps of all the flows each of them passes through, until it ends. An execution starts at a flow when its source,
+     * or who submits an exchange to it, gives it an exchange that comes from no other; one that started elsewhere and
+     * only passes through the flow is not taken, nor one that started before this call.
+     * <p>
+     * What belongs to an execution is what {@link ExchangeLineage} says: its hand-offs between flows, the elements of a
+     * {@code split}, retries, resumptions after a barrier and resubmissions from the dead letter queue. What an
+     * {@code aggregate} releases comes from several executions and is followed, with what comes after, if any of them
+     * is: its data includes what the others contributed. What leaves through an external adapter and comes back is a new
+     * execution.
+     * <p>
+     * A step that starts while the capture is on has the data at its start and at its end. The limits are in
+     * {@link StepCapture}; the events are kept as any step event, the oldest giving way to the newest. Turning it on
+     * again for the same flow starts over, with the new limits and no execution taken.
      *
      * @throws IllegalArgumentException if there is no flow with that name
      * @throws IllegalStateException    if the executions are recorded without step events, or with the exchanges of
@@ -146,15 +160,17 @@ public final class ExecutionJournal implements AutoCloseable {
         if (options.stepExchanges()) {
             throw new IllegalStateException("The exchanges of the steps of every flow are recorded already");
         }
-        final FlowCapture previous = captures.put(flowName, new FlowCapture(limits));
+        final ExecutionCapture previous = captures.put(flowName, new ExecutionCapture(limits));
         if (previous != null) {
             previous.stop();
         }
+        refreshFollowing();
     }
 
     /**
-     * Turns off the capture of the exchanges of the steps of one flow; the steps that are running still have them at
-     * their end. What was captured stays in the events. Nothing to do if it is not on.
+     * Turns off the capture that was turned on for a flow: it takes no more executions and follows no more the ones it
+     * took; the steps that are running still have their data at their end. What was captured stays in the events.
+     * Nothing to do if it is not on.
      *
      * @throws IllegalArgumentException if there is no flow with that name
      * @throws IllegalStateException    if the executions are recorded without step events
@@ -162,14 +178,15 @@ public final class ExecutionJournal implements AutoCloseable {
     public synchronized void stopCapturingStepExchanges(String flowName) {
         requireFlow(flowName);
         steps();
-        final FlowCapture capture = captures.get(flowName);
+        final ExecutionCapture capture = captures.get(flowName);
         if (capture != null) {
             capture.stop();
+            refreshFollowing();
         }
     }
 
     /**
-     * The capture of the exchanges of the steps of one flow: whether it is on, or why it ended.
+     * The capture turned on for a flow: whether it is on, or why it ended, and how many executions it took.
      *
      * @return empty if none was turned on for that flow.
      * @throws IllegalArgumentException if there is no flow with that name
@@ -178,7 +195,7 @@ public final class ExecutionJournal implements AutoCloseable {
     public Optional<StepCaptureStatus> findStepCapture(String flowName) {
         requireFlow(flowName);
         steps();
-        return Optional.ofNullable(captures.get(flowName)).map(FlowCapture::status);
+        return Optional.ofNullable(captures.get(flowName)).map(ExecutionCapture::status);
     }
 
     /** The sequence of the newest event, to read only what comes from now on; {@code 0} if there is none. */
@@ -280,7 +297,8 @@ public final class ExecutionJournal implements AutoCloseable {
     public synchronized void close() {
         closed = true;
         probe.uninstall(sink);
-        captures.values().forEach(FlowCapture::stop);
+        captures.values().forEach(ExecutionCapture::stop);
+        refreshFollowing();
         listeners.keySet().forEach(this::removeListener);
     }
 
@@ -337,32 +355,58 @@ public final class ExecutionJournal implements AutoCloseable {
         }
     }
 
-    // the characters a copy may have of the exchange of a step that starts now; null not to copy it
-    private Integer copyLimit(StepRecord start) {
+    private void refreshFollowing() {
+        following = captures.values().stream()
+            .filter(capture -> !capture.isOver())
+            .toArray(ExecutionCapture[]::new);
+    }
+
+    // what to copy of the exchange of a step that starts now; null not to copy it
+    private CopyPlan planFor(StepRecord start) {
         if (options.stepExchanges()) {
-            return ANY_SIZE;
+            return EVERY_STEP;
         }
-        if (captures.isEmpty()) {
-            return null;
+        // an execution starts at one flow; what an aggregate releases can be followed by more than one capture
+        ExecutionCapture full = null;
+        CopyPlan omission = null;
+        for (ExecutionCapture capture : following) {
+            final CopyPlan plan = capture.planFor(start.lineage());
+            if (plan == null) {
+                continue;
+            }
+            if (plan.omitted() == null) {
+                return plan;
+            }
+            full = capture;
+            omission = plan;
         }
-        final FlowCapture capture = captures.get(start.flowName());
-        return capture != null && capture.takes(start.lineage().exchangeId())
-            ? capture.limits().maxCharacters() : null;
+        if (full != null) {
+            full.leftOut();
+        }
+        return omission;
     }
 
     // read now: what the record refers to is the running exchange
-    private StepExchange copyOf(StepRecord record, int maxCharacters) {
+    private StepExchange copyOf(StepRecord record, CopyPlan plan) {
+        if (plan.omitted() != null) {
+            return omitted(record, plan.omitted());
+        }
         final Map<String, Object> headers = ExchangeReading.headersOf(record.exchange());
+        final int maxCharacters = plan.maxCharacters();
         if (maxCharacters == ANY_SIZE) {
             return new StepExchange(headers, renderers.render(record.payload()));
         }
         final String tooLarge = "the headers and the payload are larger than " + maxCharacters + " characters";
         final long left = maxCharacters - ExchangeReading.lengthOf(headers);
         if (left < 0) {
-            return new StepExchange(Map.of(),
-                new RenderedPayload(PayloadRenderers.typeOf(record.payload()), null, null, tooLarge));
+            return omitted(record, tooLarge);
         }
         return new StepExchange(headers, renderers.render(record.payload(), (int) left, tooLarge));
+    }
+
+    private static StepExchange omitted(StepRecord record, String reason) {
+        return new StepExchange(Map.of(),
+            new RenderedPayload(PayloadRenderers.typeOf(record.payload()), null, null, reason));
     }
 
     private ExchangeRegistry exchanges() {
@@ -417,6 +461,12 @@ public final class ExecutionJournal implements AutoCloseable {
             if (exchanges != null) {
                 exchanges.started(run);
             }
+            if (following.length > 0 && run.startsExecution()) {
+                final ExecutionCapture capture = captures.get(run.flowName());
+                if (capture != null) {
+                    capture.take(run.lineage().executionId());
+                }
+            }
         }
 
         @Override
@@ -444,15 +494,15 @@ public final class ExecutionJournal implements AutoCloseable {
         @Override
         public Object step(StepRecord record) {
             // decided when the step starts, so that it has the data of both its sides or of neither
-            final Integer maxCharacters = record.isStart() ? copyLimit(record) : (Integer) record.carried();
-            final StepExchange exchange = maxCharacters == null ? null : copyOf(record, maxCharacters);
+            final CopyPlan plan = record.isStart() ? planFor(record) : (CopyPlan) record.carried();
+            final StepExchange exchange = plan == null ? null : copyOf(record, plan);
             final ExchangeLineage ids = ExchangeReading.lineageOf(record.lineage());
             steps.add(sequence -> new StepEvent(sequence,
                 record.isStart() ? ExecutionEventType.STARTED : ExecutionEventType.ENDED,
                 record.time(), record.flowName(), ids, record.attempt(), record.step(),
                 record.isStart() ? null : ExecutionOutcome.valueOf(record.outcome().name()),
                 record.duration(), exchange, record.exceptionType(), record.exceptionMessage()));
-            return maxCharacters;
+            return plan;
         }
 
         private ExecutionJournal journal() {
