@@ -34,6 +34,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 import io.pipelite.core.flow.barrier.BarrierInMemoryRepository;
 
 /** Issue #194: what the flows did, told as events. */
@@ -342,6 +344,50 @@ public class ExecutionJournalTest {
         Awaitility.await().atMost(10, TimeUnit.SECONDS).until(() -> heard.size() == 40);
         Assert.assertEquals(heard.stream().sorted().toList(), heard);
         blocked.countDown();
+    }
+
+    @Test
+    public void aListenerIsToldAlsoIfItsCallerIsHeldUpOnceItsThreadStarted() {
+        register(flow("orders"));
+        final ExecutionJournal journal = record();
+        journal.listenerThreadFactory = task -> new Thread(task) {
+            @Override
+            public void start() {
+                super.start();
+                // long enough for the thread to have looked whether it has to go on
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(200));
+            }
+        };
+        final List<ExecutionEvent> heard = new CopyOnWriteArrayList<>();
+        journal.addListener(heard::add);
+
+        supply("queue://orders", "order-1");
+
+        Awaitility.await().atMost(10, TimeUnit.SECONDS).until(() -> heard.size() == 2);
+    }
+
+    @Test
+    public void aListenerAddedWhileTheJournalIsClosingIsNotLeftRunning() throws InterruptedException {
+        register(flow("orders"));
+        final ExecutionJournal journal = record();
+        final Thread closing = new Thread(journal::close);
+        final AtomicReference<Thread> delivering = new AtomicReference<>();
+        journal.listenerThreadFactory = task -> {
+            closing.start();
+            try {
+                closing.join(200);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+            delivering.set(new Thread(task));
+            return delivering.get();
+        };
+
+        journal.addListener(event -> { });
+        closing.join(10_000);
+        delivering.get().join(10_000);
+
+        Assert.assertFalse(delivering.get().isAlive());
     }
 
     @Test
