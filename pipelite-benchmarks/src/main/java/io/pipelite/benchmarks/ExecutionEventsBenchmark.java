@@ -52,8 +52,8 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * With {@code recording=off} nothing of {@code pipelite-management} is used, so the same run against the jars of a
  * version without it gives the baseline. With {@code recording=snapshots} the exchanges can be read too, and the last
- * hundred runs are kept. With {@code recording=captureElsewhere} the steps are recorded and the exchanges of a flow
- * that does nothing are captured: it is what a capture costs the other flows.
+ * hundred runs are kept. With {@code recording=captureElsewhere} the steps are recorded and the executions that start
+ * at a flow that does nothing are captured: it is what a capture costs the other executions.
  */
 @State(Scope.Benchmark)
 @BenchmarkMode(Mode.AverageTime)
@@ -144,7 +144,7 @@ public class ExecutionEventsBenchmark {
                     .fromSource("queue://idle", (SourceConcurrencyConfigurer c) -> c.durableInbox(false))
                     .process("nothing", (exchange, contribution) -> { })
                     .build());
-                journal.captureStepExchanges("idle", new StepCapture(StepCapture.MAX_DURATION, 1, 1));
+                journal.captureStepExchanges("idle", new StepCapture(StepCapture.MAX_DURATION, 1, 1, 1));
             }
         }
 

@@ -18,9 +18,14 @@ package io.pipelite.management;
 import io.pipelite.core.Pipelite;
 import io.pipelite.core.context.ConfigurablePipeliteContext;
 import io.pipelite.core.exchange.internal.DistributedIdentityGeneratorImpl;
+import io.pipelite.core.flow.aggregate.AggregateInMemoryRepository;
+import io.pipelite.core.flow.barrier.BarrierInMemoryRepository;
+import io.pipelite.core.flow.execution.deadletter.DeadLetterFilter;
+import io.pipelite.core.flow.execution.deadletter.FileDeadLetterQueueRepository;
 import io.pipelite.core.flow.execution.dump.FlowExecutionDumpInMemoryRepository;
 import io.pipelite.core.flow.execution.inbox.SegmentedLogDurableInboxProvider;
 import io.pipelite.dsl.Exchange;
+import io.pipelite.dsl.aggregate.TimeoutAction;
 import io.pipelite.dsl.definition.FlowDefinition;
 import io.pipelite.dsl.definition.SourceConcurrencyConfigurer;
 import org.awaitility.Awaitility;
@@ -39,12 +44,13 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 public class StepCaptureTest {
 
-    private static final StepCapture GENEROUS = new StepCapture(Duration.ofMinutes(5), 100, 10_000);
+    private static final StepCapture GENEROUS = new StepCapture(Duration.ofMinutes(5), 100, 100, 10_000);
 
     @Rule
     public final TemporaryFolder folder = new TemporaryFolder();
@@ -76,7 +82,7 @@ public class StepCaptureTest {
     }
 
     @Test
-    public void onlyTheStepsOfTheCapturedFlowCopyTheirData() {
+    public void onlyTheExecutionsThatStartAtTheFlowCopyTheirData() {
         register(twoSteps("orders"));
         register(twoSteps("audit"));
         final ExecutionJournal journal = recordSteps();
@@ -95,10 +101,61 @@ public class StepCaptureTest {
         final StepCaptureStatus status = journal.findStepCapture("orders").orElseThrow();
         Assert.assertTrue(status.isOn());
         Assert.assertNull(status.end());
-        Assert.assertEquals(1, status.exchanges());
+        Assert.assertEquals(1, status.executions());
+        Assert.assertEquals(0, status.stepsLeftOut());
         Assert.assertEquals(GENEROUS, status.limits());
         Assert.assertNotNull(status.since());
         Assert.assertEquals(Optional.empty(), journal.findStepCapture("audit"));
+    }
+
+    @Test
+    public void anExecutionIsCapturedInAllTheFlowsItPassesThrough() {
+        register(handingOver("orders", "billing"));
+        register(handingOver("billing", "shipping"));
+        register(twoSteps("shipping"));
+        final ExecutionJournal journal = recordSteps();
+        journal.captureStepExchanges("orders", GENEROUS);
+
+        supply("orders", "order-1");
+
+        final List<StepEvent> events = await(journal, 12);
+        Assert.assertTrue(events.stream().allMatch(event -> event.exchange() != null));
+        Assert.assertEquals(List.of("order-1!!", "order-1!!!", "order-1!!!", "order-1!!!!"),
+            payloads(events, "shipping"));
+        Assert.assertEquals(1, events.stream().map(event -> event.lineage().executionId()).distinct().count());
+        Assert.assertEquals(1, journal.findStepCapture("orders").orElseThrow().executions());
+    }
+
+    @Test
+    public void anExecutionThatOnlyPassesThroughTheFlowIsNotTaken() {
+        register(handingOver("orders", "billing"));
+        register(twoSteps("billing"));
+        final ExecutionJournal journal = recordSteps();
+        journal.captureStepExchanges("billing", GENEROUS);
+
+        supply("orders", "order-1");
+
+        Assert.assertTrue(await(journal, 8).stream().allMatch(event -> event.exchange() == null));
+        Assert.assertTrue(rendered.isEmpty());
+        Assert.assertEquals(0, journal.findStepCapture("billing").orElseThrow().executions());
+
+        supply("billing", "bill-1");
+        Assert.assertEquals(List.of("-", "-", "-", "-", "bill-1", "bill-1!", "bill-1!", "bill-1!!"),
+            payloads(await(journal, 12), "billing"));
+        Assert.assertEquals(1, journal.findStepCapture("billing").orElseThrow().executions());
+    }
+
+    @Test
+    public void anExchangeSubmittedToTheFlowStartsAnExecution() {
+        register(twoSteps("orders"));
+        final ExecutionJournal journal = recordSteps();
+        journal.captureStepExchanges("orders", GENEROUS);
+
+        subject.submitExchange("orders", context.createExchange("order-1"));
+
+        Assert.assertEquals(List.of("order-1", "order-1!", "order-1!", "order-1!!"),
+            payloads(await(journal, 4), "orders"));
+        Assert.assertEquals(1, journal.findStepCapture("orders").orElseThrow().executions());
     }
 
     @Test
@@ -138,7 +195,7 @@ public class StepCaptureTest {
     }
 
     @Test
-    public void turnedOnWhileAStepRuns_itStartsFromTheNextOne() throws InterruptedException {
+    public void anExecutionThatStartedBeforeItWasTurnedOnIsNotTaken() throws InterruptedException {
         register(waitingAtCharge());
         final ExecutionJournal journal = recordSteps();
 
@@ -147,14 +204,15 @@ public class StepCaptureTest {
         journal.captureStepExchanges("orders", GENEROUS);
         release.countDown();
 
-        Assert.assertEquals(List.of("-", "-", "charged", "charged"), payloads(await(journal, 4), "orders"));
+        Assert.assertEquals(List.of("-", "-", "-", "-"), payloads(await(journal, 4), "orders"));
+        Assert.assertEquals(0, journal.findStepCapture("orders").orElseThrow().executions());
     }
 
     @Test
     public void itEndsByItselfWhenItsDurationIsOver() throws InterruptedException {
         register(waitingAtCharge());
         final ExecutionJournal journal = recordSteps();
-        journal.captureStepExchanges("orders", new StepCapture(Duration.ofSeconds(1), 100, 10_000));
+        journal.captureStepExchanges("orders", new StepCapture(Duration.ofSeconds(1), 100, 100, 10_000));
 
         supply("orders", "order-1");
         Assert.assertTrue(entered.await(10, TimeUnit.SECONDS));
@@ -171,45 +229,58 @@ public class StepCaptureTest {
     }
 
     @Test
-    public void itTakesNoMoreExchangesThanAllowed_andFollowsTheOnesItTook() {
+    public void itTakesNoMoreExecutionsThanAllowed() {
+        register(handingOver("orders", "billing"));
+        register(twoSteps("billing"));
+        final ExecutionJournal journal = recordSteps();
+        journal.captureStepExchanges("orders", new StepCapture(Duration.ofMinutes(5), 1, 100, 10_000));
+
+        supply("orders", "order-1");
+        await(journal, 8);
+        supply("orders", "order-2");
+
+        final List<StepEvent> events = await(journal, 16);
+        Assert.assertEquals(List.of("order-1!", "order-1!!", "order-1!!", "order-1!!!", "-", "-", "-", "-"),
+            payloads(events, "billing"));
+        final StepCaptureStatus status = journal.findStepCapture("orders").orElseThrow();
+        Assert.assertEquals(StepCaptureEnd.EXECUTIONS_REACHED, status.end());
+        Assert.assertEquals(1, status.executions());
+    }
+
+    @Test
+    public void theRetryOfATakenExecutionIsCaptured_alsoWhenNoMoreAreTaken() {
         context.setFlowExecutionDumpRepository(new FlowExecutionDumpInMemoryRepository());
         final AtomicInteger attempts = new AtomicInteger();
-        register(Pipelite.defineFlow("orders")
-            .fromSource("queue://orders")
-            .process("charge", (exchange, contribution) -> {
+        register(handingOver("orders", "billing"));
+        register(Pipelite.defineFlow("billing")
+            .fromSource("queue://billing")
+            .process("bill", (exchange, contribution) -> {
                 if (attempts.incrementAndGet() == 1) {
                     throw new IllegalStateException("not yet");
                 }
             })
-            .process("ship", (exchange, contribution) -> { })
             .withRetry(retry -> retry.maxAttempts(3).onErrorChannel(errors -> errors.toDLQ()))
             .build());
         final ExecutionJournal journal = recordSteps();
-        journal.captureStepExchanges("orders", new StepCapture(Duration.ofMinutes(5), 1, 10_000));
+        journal.captureStepExchanges("orders", new StepCapture(Duration.ofMinutes(5), 1, 100, 10_000));
 
         supply("orders", "order-1");
-        // the failed attempt, and then the retry of the same exchange
-        await(journal, 6);
-        supply("orders", "order-2");
 
-        final List<StepEvent> events = await(journal, 10);
-        Assert.assertEquals(List.of("order-1", "order-1", "order-1", "order-1", "order-1", "order-1",
-            "-", "-", "-", "-"), payloads(events, "orders"));
-        Assert.assertEquals(2, events.get(2).attempt());
-        final StepCaptureStatus status = journal.findStepCapture("orders").orElseThrow();
-        Assert.assertEquals(StepCaptureEnd.EXCHANGES_REACHED, status.end());
-        Assert.assertEquals(1, status.exchanges());
+        // the two steps of the first flow, the failed attempt of the second, and the retry
+        final List<StepEvent> events = await(journal, 8);
+        Assert.assertTrue(events.stream().allMatch(event -> event.exchange() != null));
+        Assert.assertEquals(2, events.stream().filter(event -> event.attempt() == 2).count());
     }
 
     @Test
-    public void theLimitOfExchangesHoldsWithManyWorkers() {
+    public void theLimitOfExecutionsHoldsWithManyWorkers() {
         register(Pipelite.defineFlow("orders")
             .fromSource("queue://orders", (SourceConcurrencyConfigurer c) -> c.concurrency(4))
             .process("charge", (exchange, contribution) -> { })
             .process("ship", (exchange, contribution) -> { })
             .build());
         final ExecutionJournal journal = recordSteps();
-        journal.captureStepExchanges("orders", new StepCapture(Duration.ofMinutes(5), 5, 10_000));
+        journal.captureStepExchanges("orders", new StepCapture(Duration.ofMinutes(5), 5, 100, 10_000));
 
         for (int i = 0; i < 40; i++) {
             supply("orders", "order-" + i);
@@ -217,32 +288,135 @@ public class StepCaptureTest {
 
         Awaitility.await().atMost(10, TimeUnit.SECONDS)
             .until(() -> journal.stepEventsAfter(0, 1000).events().size() == 160);
-        final Map<String, Long> copiesByExchange = journal.stepEventsAfter(0, 1000).events().stream()
+        final Map<String, Long> copiesByExecution = journal.stepEventsAfter(0, 1000).events().stream()
             .filter(event -> event.exchange() != null)
-            .collect(Collectors.groupingBy(event -> event.lineage().exchangeId(), Collectors.counting()));
-        Assert.assertEquals(5, copiesByExchange.size());
+            .collect(Collectors.groupingBy(event -> event.lineage().executionId(), Collectors.counting()));
+        Assert.assertEquals(5, copiesByExecution.size());
         // the start and the end of both steps
-        Assert.assertEquals(Set.of(4L), Set.copyOf(copiesByExchange.values()));
+        Assert.assertEquals(Set.of(4L), Set.copyOf(copiesByExecution.values()));
     }
 
     @Test
-    public void theElementsOfASplitAreExchangesOfTheirOwn() {
+    public void whatOneExecutionCopiesIsBounded_andWhatIsLeftOutSaysSo() {
         register(Pipelite.defineFlow("batch")
             .fromSource("queue://batch")
             .split("each")
             .process("work", (exchange, contribution) -> { })
             .build());
         final ExecutionJournal journal = recordSteps();
-        journal.captureStepExchanges("batch", new StepCapture(Duration.ofMinutes(5), 2, 10_000));
+        journal.captureStepExchanges("batch", new StepCapture(Duration.ofMinutes(5), 2, 3, 10_000));
 
-        supply("batch", List.of("a", "b", "c"));
+        supply("batch", List.of("a", "b", "c", "d", "e"));
 
-        final List<StepEvent> events = await(journal, 8);
-        Assert.assertEquals(List.of("work a", "work a"), events.stream()
-            .filter(event -> event.step().equals("work") && event.exchange() != null)
-            .map(event -> event.step() + " " + event.exchange().payload().text().replace("\"", ""))
-            .toList());
-        Assert.assertEquals(2, journal.findStepCapture("batch").orElseThrow().exchanges());
+        // the split, and then the split and the work of each element: 11 steps, of which 3 have their data
+        final List<StepEvent> events = await(journal, 22);
+        Assert.assertTrue(events.stream().allMatch(event -> event.exchange() != null));
+        Assert.assertEquals(6, events.stream().filter(event -> event.exchange().payload().isShown()).count());
+        final List<StepExchange> leftOut = events.stream()
+            .map(StepEvent::exchange)
+            .filter(exchange -> !exchange.payload().isShown())
+            .toList();
+        Assert.assertEquals(16, leftOut.size());
+        Assert.assertTrue(leftOut.stream().allMatch(exchange -> exchange.headers().isEmpty()
+            && exchange.payload().text() == null
+            && exchange.payload().notShownReason().contains("3 steps")));
+        Assert.assertEquals(8, journal.findStepCapture("batch").orElseThrow().stepsLeftOut());
+
+        // each execution has its own bound
+        supply("batch", List.of("f"));
+        Assert.assertTrue(await(journal, 28).subList(22, 28).stream()
+            .allMatch(event -> event.exchange().payload().isShown()));
+        Assert.assertEquals(8, journal.findStepCapture("batch").orElseThrow().stepsLeftOut());
+        Assert.assertEquals(2, journal.findStepCapture("batch").orElseThrow().executions());
+    }
+
+    @Test
+    public void whatAnAggregateReleasesIsFollowedIfOneOfItsExecutionsIs() {
+        context.setAggregateRepository(new AggregateInMemoryRepository());
+        register(handingOver("elsewhere", "join"));
+        register(handingOver("orders", "join"));
+        register(Pipelite.defineFlow("join")
+            .fromSource("queue://join")
+            .aggregate("collect", a -> a.expect(2).timeout(Duration.ofMinutes(5)).onTimeout(TimeoutAction.RELEASE))
+            .process("done", (exchange, contribution) -> { })
+            .build());
+        final ExecutionJournal journal = recordSteps();
+        journal.captureStepExchanges("orders", GENEROUS);
+
+        // the first contribution is of the execution that is not taken: what is released has its execution id
+        supply("elsewhere", "a");
+        await(journal, 6);
+        supply("orders", "b");
+
+        Awaitility.await().atMost(10, TimeUnit.SECONDS)
+            .until(() -> journal.stepEventsAfter(0, 100).events().stream()
+                .anyMatch(event -> event.step().equals("done") && event.type() == ExecutionEventType.ENDED));
+        final List<StepEvent> events = journal.stepEventsAfter(0, 100).events();
+        final List<StepEvent> done = events.stream().filter(event -> event.step().equals("done")).toList();
+        Assert.assertEquals("[\"a!\",\"b!\"]", done.get(0).exchange().payload().text());
+        Assert.assertEquals(1, done.get(0).lineage().relatedExecutionIds().size());
+        Assert.assertTrue(events.stream()
+            .filter(event -> event.flowName().equals("elsewhere"))
+            .allMatch(event -> event.exchange() == null));
+        // the arrival of the execution that is not taken
+        Assert.assertNull(events.stream()
+            .filter(event -> event.flowName().equals("join"))
+            .findFirst()
+            .orElseThrow()
+            .exchange());
+    }
+
+    @Test
+    public void whatGoesOnAfterABarrierIsCaptured() {
+        context.setBarrierRepository(new BarrierInMemoryRepository());
+        register(Pipelite.defineFlow("ship-order")
+            .fromSource("queue://ship-order")
+            .barrier("payment", b -> b
+                .await("queue://payments", c -> c.headerName("order-id"))
+                .timeout(Duration.ofMinutes(5)))
+            .process("ship", (exchange, contribution) -> { })
+            .build());
+        register(twoSteps("payments"));
+        final ExecutionJournal journal = recordSteps();
+        journal.captureStepExchanges("ship-order", GENEROUS);
+
+        supply("ship-order", "order-1", "order-id", "1");
+        await(journal, 2);
+        supply("payments", "payment-1", "order-id", "1");
+
+        Awaitility.await().atMost(10, TimeUnit.SECONDS)
+            .until(() -> journal.stepEventsAfter(0, 100).events().stream()
+                .anyMatch(event -> event.step().equals("ship") && event.flowName().equals("ship-order")
+                    && event.type() == ExecutionEventType.ENDED && event.outcome() == ExecutionOutcome.COMPLETED
+                    && event.exchange() != null));
+        final List<StepEvent> events = journal.stepEventsAfter(0, 100).events();
+        Assert.assertTrue(events.stream()
+            .allMatch(event -> (event.exchange() != null) == event.flowName().equals("ship-order")));
+    }
+
+    @Test
+    public void theResubmissionOfATakenExecutionFromTheDeadLetterQueueIsCaptured() throws Exception {
+        context.setDeadLetterQueueRepository(new FileDeadLetterQueueRepository(folder.newFolder("dlq").toPath()));
+        final AtomicBoolean failing = new AtomicBoolean(true);
+        register(Pipelite.defineFlow("orders")
+            .fromSource("queue://orders")
+            .process("charge", (exchange, contribution) -> {
+                if (failing.getAndSet(false)) {
+                    throw new IllegalStateException("not yet");
+                }
+            })
+            .withErrorChannel(errors -> errors.toDLQ())
+            .build());
+        final ExecutionJournal journal = recordSteps();
+        journal.captureStepExchanges("orders", new StepCapture(Duration.ofMinutes(5), 1, 100, 10_000));
+        supply("orders", "order-1");
+        Awaitility.await().atMost(10, TimeUnit.SECONDS)
+            .until(() -> subject.findDeadLetters(DeadLetterFilter.any(), 0, 10).total() == 1);
+
+        subject.resubmitDeadLetter(subject.findDeadLetters(DeadLetterFilter.any(), 0, 10).items().get(0).id());
+
+        Assert.assertEquals(List.of("order-1", "order-1", "order-1", "order-1"),
+            payloads(await(journal, 4), "orders"));
     }
 
     @Test
@@ -252,7 +426,7 @@ public class StepCaptureTest {
             .process("charge", (exchange, contribution) -> { })
             .build());
         final ExecutionJournal journal = recordSteps();
-        journal.captureStepExchanges("orders", new StepCapture(Duration.ofMinutes(5), 100, 200));
+        journal.captureStepExchanges("orders", new StepCapture(Duration.ofMinutes(5), 100, 100, 200));
 
         final Exchange largePayload = context.createExchange("x".repeat(201));
         largePayload.putHeader("tenant", "acme");
@@ -323,7 +497,7 @@ public class StepCaptureTest {
     public void turningItOnAgainStartsOver() {
         register(twoSteps("orders"));
         final ExecutionJournal journal = recordSteps();
-        final StepCapture one = new StepCapture(Duration.ofMinutes(5), 1, 10_000);
+        final StepCapture one = new StepCapture(Duration.ofMinutes(5), 1, 100, 10_000);
         journal.captureStepExchanges("orders", one);
         supply("orders", "order-1");
         await(journal, 4);
@@ -331,7 +505,7 @@ public class StepCaptureTest {
 
         journal.captureStepExchanges("orders", one);
         Assert.assertTrue(journal.findStepCapture("orders").orElseThrow().isOn());
-        Assert.assertEquals(0, journal.findStepCapture("orders").orElseThrow().exchanges());
+        Assert.assertEquals(0, journal.findStepCapture("orders").orElseThrow().executions());
         supply("orders", "order-2");
 
         Assert.assertEquals("order-2!!", payloads(await(journal, 8), "orders").get(7));
@@ -363,14 +537,27 @@ public class StepCaptureTest {
     @Test
     public void theLimitsAreChecked() {
         final Duration minute = Duration.ofMinutes(1);
-        Assert.assertThrows(IllegalArgumentException.class, () -> new StepCapture(Duration.ZERO, 1, 1));
-        Assert.assertThrows(IllegalArgumentException.class, () -> new StepCapture(Duration.ofDays(2), 1, 1));
-        Assert.assertThrows(IllegalArgumentException.class, () -> new StepCapture(minute, 0, 1));
+        Assert.assertThrows(IllegalArgumentException.class, () -> new StepCapture(Duration.ZERO, 1, 1, 1));
+        Assert.assertThrows(IllegalArgumentException.class, () -> new StepCapture(Duration.ofDays(2), 1, 1, 1));
+        Assert.assertThrows(IllegalArgumentException.class, () -> new StepCapture(minute, 0, 1, 1));
         Assert.assertThrows(IllegalArgumentException.class,
-            () -> new StepCapture(minute, StepCapture.MAX_EXCHANGES + 1, 1));
-        Assert.assertThrows(IllegalArgumentException.class, () -> new StepCapture(minute, 1, 0));
+            () -> new StepCapture(minute, StepCapture.MAX_EXECUTIONS + 1, 1, 1));
+        Assert.assertThrows(IllegalArgumentException.class, () -> new StepCapture(minute, 1, 0, 1));
         Assert.assertThrows(IllegalArgumentException.class,
-            () -> new StepCapture(minute, 1, StepCapture.MAX_CHARACTERS + 1));
+            () -> new StepCapture(minute, 1, StepCapture.MAX_STEPS_PER_EXECUTION + 1, 1));
+        Assert.assertThrows(IllegalArgumentException.class, () -> new StepCapture(minute, 1, 1, 0));
+        Assert.assertThrows(IllegalArgumentException.class,
+            () -> new StepCapture(minute, 1, 1, StepCapture.MAX_CHARACTERS + 1));
+    }
+
+    // one step that adds to the payload, and then the other flow
+    private static FlowDefinition handingOver(String name, String to) {
+        return Pipelite.defineFlow(name)
+            .fromSource("queue://" + name)
+            .process("charge", (exchange, contribution) ->
+                exchange.setOutputPayload(exchange.getInputPayloadAs(String.class) + "!"))
+            .toSink("queue://" + to)
+            .build();
     }
 
     private static FlowDefinition twoSteps(String name) {
@@ -412,6 +599,12 @@ public class StepCaptureTest {
 
     private void supply(String flow, Object payload) {
         context.supplyExchange("queue://" + flow, context.createExchange(payload));
+    }
+
+    private void supply(String flow, Object payload, String header, String value) {
+        final Exchange exchange = context.createExchange(payload);
+        exchange.putHeader(header, value);
+        context.supplyExchange("queue://" + flow, exchange);
     }
 
     private static List<StepEvent> await(ExecutionJournal journal, int number) {

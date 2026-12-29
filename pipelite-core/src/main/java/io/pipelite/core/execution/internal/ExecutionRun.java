@@ -15,6 +15,7 @@
  */
 package io.pipelite.core.execution.internal;
 
+import io.pipelite.core.context.internal.IOKeys;
 import io.pipelite.core.exchange.internal.ExchangeImpl;
 import io.pipelite.core.exchange.internal.Lineage;
 
@@ -97,6 +98,21 @@ public final class ExecutionRun {
      */
     public boolean isResumption() {
         return origin == Origin.EARLIER_RUN;
+    }
+
+    /**
+     * Whether an execution begins with this run: a source gives the flow an exchange that comes from no other one and
+     * whose execution has its id. A hand-off from a flow, an element of a split, what an aggregate releases and what
+     * goes on from an earlier run, a retry given back to the source included, belong to an execution that began
+     * before. It is read off {@link #exchange()}: to be asked before the first step.
+     */
+    public boolean startsExecution() {
+        return origin == Origin.SOURCE
+            && lineage.parentExchangeId() == null
+            && lineage.executionId() != null
+            && lineage.executionId().equals(lineage.exchangeId())
+            // a retry whose failed step cannot be found runs again from the source of the flow
+            && exchange.getProperty(IOKeys.FLOW_EXECUTION_ATTEMPT_NUMBER_PROPERTY_NAME, Integer.class) == null;
     }
 
     /**

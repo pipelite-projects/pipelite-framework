@@ -18,16 +18,19 @@ package io.pipelite.management;
 import java.time.Instant;
 
 /**
- * The capture of the exchanges of the steps of one flow, as it is when asked for.
+ * The capture of the exchanges of the steps of the executions that start at a flow, as it is when asked for.
  *
- * @param limits    the limits it was turned on with
- * @param since     when it was turned on
- * @param exchanges how many exchanges it has taken
- * @param end       why it takes no more; {@code null} while it is on
+ * @param limits       the limits it was turned on with
+ * @param since        when it was turned on
+ * @param executions   how many executions it has taken
+ * @param stepsLeftOut how many steps of the executions it follows went without their data, because
+ *                     {@link StepCapture#maxStepsPerExecution()} of their execution were copied already
+ * @param end          why it takes no more executions; {@code null} while it is on
  */
-public record StepCaptureStatus(StepCapture limits, Instant since, int exchanges, StepCaptureEnd end) {
+public record StepCaptureStatus(StepCapture limits, Instant since, int executions, long stepsLeftOut,
+                                StepCaptureEnd end) {
 
-    /** Whether it takes exchanges it has not seen yet. */
+    /** Whether it takes executions that have not started yet. */
     public boolean isOn() {
         return end == null;
     }
