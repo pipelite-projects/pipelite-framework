@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Predicate;
@@ -68,6 +69,8 @@ public final class ExecutionJournal implements AutoCloseable {
     private volatile ExecutionCapture[] following = new ExecutionCapture[0];
     private final Sink sink = new Sink();
     private final Map<ExecutionListener, Thread> listeners = new ConcurrentHashMap<>();
+    // replaced by the tests, to hold up a caller of addListener
+    ThreadFactory listenerThreadFactory = Thread::new;
     private volatile boolean closed;
 
     private ExecutionJournal(ExecutionProbe probe, RecordingOptions options, Masking masking, PayloadRenderers renderers,
@@ -272,18 +275,20 @@ public final class ExecutionJournal implements AutoCloseable {
     }
 
     /** Tells {@code listener} of the events from now on; nothing if it is already told. */
-    public void addListener(ExecutionListener listener) {
+    public synchronized void addListener(ExecutionListener listener) {
         Preconditions.notNull(listener, "listener is required and cannot be null");
         Preconditions.state(!closed, "The journal is closed");
-        listeners.computeIfAbsent(listener, added -> {
-            final long from = buffer.lastSequence();
-            final long fromStep = steps == null ? 0 : steps.lastSequence();
-            final Thread thread = new Thread(() -> deliver(added, from, fromStep),
-                "pipelite-execution-listener-" + listenerThreads.incrementAndGet());
-            thread.setDaemon(true);
-            thread.start();
-            return thread;
-        });
+        if (listeners.containsKey(listener)) {
+            return;
+        }
+        final long from = buffer.lastSequence();
+        final long fromStep = steps == null ? 0 : steps.lastSequence();
+        final Thread thread = listenerThreadFactory.newThread(() -> deliver(listener, from, fromStep));
+        thread.setName("pipelite-execution-listener-" + listenerThreads.incrementAndGet());
+        thread.setDaemon(true);
+        // stored before it starts: the thread goes on only while it finds itself there
+        listeners.put(listener, thread);
+        thread.start();
     }
 
     public void removeListener(ExecutionListener listener) {
