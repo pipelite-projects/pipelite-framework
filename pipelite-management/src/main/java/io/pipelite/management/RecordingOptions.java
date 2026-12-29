@@ -22,7 +22,7 @@ package io.pipelite.management;
  *                          the older
  * @param exchangeSnapshots whether the exchanges the flows work on can be read
  * @param finishedKept      how many of the runs that ended can still be read, from 0 to {@value #MAX_FINISHED}; their
- *                          exchanges, payload included, stay in memory
+ *                          exchanges stay in memory, payload included, with what they entered their flow with
  */
 public record RecordingOptions(int capacity, boolean exchangeSnapshots, int finishedKept, boolean stepEvents,
                                boolean stepExchanges) {

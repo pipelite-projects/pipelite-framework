@@ -21,6 +21,7 @@ import java.util.Map;
 /**
  * An exchange as it is when it is asked for: what the step it is at, or the last one it reached, received, with the
  * changes made to it since. The payload is asked for on its own, with {@link ExecutionJournal#inspectPayload(String)}.
+ * What it had when it entered its flow is read with {@link ExecutionJournal#inspectEntered(String, String)}.
  *
  * @param lineage        the ids of the exchange
  * @param flowName       the flow

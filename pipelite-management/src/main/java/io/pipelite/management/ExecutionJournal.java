@@ -223,6 +223,36 @@ public final class ExecutionJournal implements AutoCloseable {
             .map(seen -> masking.payload(renderers.render(seen.run().exchange().getInputPayload())));
     }
 
+    /**
+     * The exchange with that id as it entered that flow, without its payload: what it had before the first step ran,
+     * kept across the retries, the resumption after a barrier and a resubmission from the dead letter queue. It is of
+     * the run going on on the exchange in that flow, or else of the last one that ended on it, if it is still kept.
+     *
+     * @return empty if no run on that exchange in that flow is going on or kept, or if what it entered with is not
+     * known: the run goes on from an earlier one that was not recorded or is no longer kept. A later state is never
+     * given in its place.
+     * @throws IllegalArgumentException if there is no flow with that name
+     * @throws IllegalStateException    if the executions are recorded without exchange snapshots
+     */
+    public Optional<EnteredExchange> inspectEntered(String flowName, String exchangeId) {
+        return entered(flowName, exchangeId).map(found -> new EnteredExchange(
+            ExchangeReading.lineageOf(found.run().lineage()), found.run().flowName(), found.entered().at(),
+            masking.headers(found.entered().headers()), PayloadRenderers.typeOf(found.entered().payload())));
+    }
+
+    /**
+     * The payload the exchange with that id had when it entered that flow, as readable text, rendered now. The payload
+     * object is kept, not a copy of it: one that a step changes in place is shown as changed.
+     *
+     * @return empty as {@link #inspectEntered(String, String)} is.
+     * @throws IllegalArgumentException if there is no flow with that name
+     * @throws IllegalStateException    if the executions are recorded without exchange snapshots
+     */
+    public Optional<RenderedPayload> inspectEnteredPayload(String flowName, String exchangeId) {
+        return entered(flowName, exchangeId)
+            .map(found -> masking.payload(renderers.render(found.entered().payload())));
+    }
+
     /** Tells {@code listener} of the events from now on; nothing if it is already told. */
     public void addListener(ExecutionListener listener) {
         Preconditions.notNull(listener, "listener is required and cannot be null");
@@ -341,6 +371,12 @@ public final class ExecutionJournal implements AutoCloseable {
                 "The exchanges are not kept: record the executions with withExchangeSnapshots(true)");
         }
         return exchanges;
+    }
+
+    private Optional<ExchangeRegistry.EnteredRun> entered(String flowName, String exchangeId) {
+        requireFlow(flowName);
+        Preconditions.notNull(exchangeId, "exchangeId is required and cannot be null");
+        return exchanges().findEntered(flowName, exchangeId);
     }
 
     private ExchangeSnapshot snapshotOf(ExchangeRegistry.Seen seen) {

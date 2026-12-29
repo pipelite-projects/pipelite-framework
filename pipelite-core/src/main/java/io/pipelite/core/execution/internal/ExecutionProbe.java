@@ -18,6 +18,7 @@ package io.pipelite.core.execution.internal;
 import io.pipelite.core.context.internal.ReservedNames;
 import io.pipelite.core.exchange.internal.ExchangeImpl;
 import io.pipelite.core.exchange.internal.Lineage;
+import io.pipelite.core.execution.internal.ExecutionRun.Origin;
 import io.pipelite.core.flow.internal.AbstractFlowNode;
 import io.pipelite.core.flow.internal.FlowNode;
 import org.slf4j.Logger;
@@ -56,28 +57,44 @@ public final class ExecutionProbe {
         return sink != null;
     }
 
-    /** Runs {@code body}, which is the run of the flow on {@code exchange}. */
+    /** Runs {@code body}, which is the run of the flow on an {@code exchange} that enters it. */
     public void run(String flowName, ExchangeImpl exchange, int attempt, Runnable body) {
+        run(flowName, exchange, attempt, Origin.SOURCE, body);
+    }
+
+    private void run(String flowName, ExchangeImpl exchange, int attempt, Origin origin, Runnable body) {
         final ExecutionSink current = sink;
         if (current == null || ReservedNames.RETRY_CHANNEL.equals(flowName)) {
             body.run();
             return;
         }
-        ExecutionRun.run(current, flowName, exchange, attempt, body);
+        ExecutionRun.run(current, flowName, exchange, attempt, origin, body);
     }
 
     /**
      * {@code target}, reported as a run of the flow each time it processes an exchange: for what resumes a flow
-     * from somewhere else than its source.
+     * from somewhere else than its source, with an exchange that entered it in an earlier run.
      */
     public FlowNode recording(String flowName, int attempt, FlowNode target) {
+        return recording(flowName, attempt, Origin.EARLIER_RUN, target);
+    }
+
+    /**
+     * As {@link #recording}, for an exchange a step of the flow made and that goes on from {@code target}: what an
+     * aggregate releases at its timeout.
+     */
+    public FlowNode recordingMade(String flowName, FlowNode target) {
+        return recording(flowName, 1, Origin.STEP, target);
+    }
+
+    private FlowNode recording(String flowName, int attempt, Origin origin, FlowNode target) {
         if (sink == null) {
             return target;
         }
         final AbstractFlowNode recorded = new AbstractFlowNode() {
             @Override
             public void process(ExchangeImpl exchange) {
-                ExecutionProbe.this.run(flowName, exchange, attempt, () -> target.process(exchange));
+                ExecutionProbe.this.run(flowName, exchange, attempt, origin, () -> target.process(exchange));
             }
         };
         recorded.setFlowName(flowName);
