@@ -218,7 +218,9 @@ public class MyCustomPollingSource implements PollingSource {
 A polling source that reads several records at a time, and must not move its own position (a file
 offset) before they are safe, hands each of them over with `accept`, which makes it durable, and
 returns `null`: the framework then takes the exchanges from its own queue. The file source works this
-way.
+way. It may hand over any number of them in one call: `accept` called from `poll`, on its own thread,
+does not wait for room in the queue, which only that thread empties, and the source is not polled again
+until the queue is empty.
 
 == Implementing a Producer
 

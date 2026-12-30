@@ -35,6 +35,10 @@ public non-sealed interface PollingSource extends Source {
      * A source that reads several records at a time, and must not move its own position (a file offset)
      * before they are safe, hands each of them over with {@link SourceContext#accept}, which makes it
      * durable, and returns {@code null}: the framework then takes the exchanges from its own queue.
+     * <p>
+     * There is no limit to how many it hands over in one call: called from {@code poll}, on its own thread,
+     * {@code accept} does not wait for room in the queue, which only that thread empties. The source is not
+     * polled again until the framework has taken all of them.
      */
     Exchange poll();
 

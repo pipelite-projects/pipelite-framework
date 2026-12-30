@@ -155,13 +155,23 @@ public non-sealed class DefaultPollingConsumer extends AbstractConsumer implemen
         return Lineage.enter(exchange, this::newExchangeId);
     }
 
+    /**
+     * Whether the current thread, sending to this consumer, is made to wait while the queue is full. The thread that
+     * takes from the queue must not: it would wait for itself.
+     */
+    protected boolean waitsForRoom() {
+        return true;
+    }
+
     @Override
     public void consume(ExchangeImpl exchange) {
         // Deliberately outside the synchronized(LOCK) block below: blocking here while holding
         // LOCK would deadlock against receive()/receive(timeout), which need that same lock to
         // dequeue and release pressure via afterDequeue(...).
         try {
-            pressureGate.beforeEnqueue(queue::size);
+            if (waitsForRoom()) {
+                pressureGate.beforeEnqueue(queue::size);
+            }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             return;

@@ -104,6 +104,9 @@ declare the artifacts without a version (see xref:getting-started:installation.a
 
 == Fixed
 
+* *A source that polls and reads many records at once.* A `PollingSource` that handed more than 20 records over
+in one `poll()`, as the file source does when more than 20 lines were appended since the last poll, blocked for
+good and processed nothing. All of them are now queued and processed in order.
 * *A retry of the first step of a source that polls.* With `withRetry(...)`, a flow read from a source that polls
 (`time://`, `file://`) did not retry a failure of its first step: the retry itself failed with
 `Unable to resolve exchange property`. That step is now retried like the ones that follow it.
