@@ -105,6 +105,11 @@ public class EventDrivenConsumerService extends AbstractService implements Consu
     }
 
     @Override
+    public long receivedExchanges() {
+        return eventDrivenConsumer.receivedExchanges();
+    }
+
+    @Override
     public void doStart() {
 
         final EndpointProperties properties = eventDrivenConsumer.getEndpoint().getProperties();

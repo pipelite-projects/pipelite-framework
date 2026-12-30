@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import io.pipelite.spi.endpoint.Endpoint;
 import io.pipelite.core.exchange.internal.Lineage;
 import java.util.UUID;
@@ -56,6 +57,9 @@ public non-sealed class DefaultPollingConsumer extends AbstractConsumer implemen
     protected final BlockingQueue<ExchangeImpl> queue;
 
     private final QueuePressureGate pressureGate;
+
+    /** See {@link QueuedConsumer#receivedExchanges}. */
+    private final AtomicLong receivedCount = new AtomicLong();
 
     /** How the source says the idempotency key is read from a request (issue #40); {@code null}: it is generated. */
     private volatile io.pipelite.dsl.correlation.Correlation idempotencyKey;
@@ -92,6 +96,11 @@ public non-sealed class DefaultPollingConsumer extends AbstractConsumer implemen
     @Override
     public boolean isBackPressured() {
         return pressureGate.isPressured();
+    }
+
+    @Override
+    public long receivedExchanges() {
+        return receivedCount.get();
     }
 
     /** While open, whoever sends to this consumer is not made to wait. */
@@ -165,6 +174,8 @@ public non-sealed class DefaultPollingConsumer extends AbstractConsumer implemen
 
     @Override
     public void consume(ExchangeImpl exchange) {
+        // Before the gate: an exchange whose sender is made to wait has arrived
+        receivedCount.incrementAndGet();
         // Deliberately outside the synchronized(LOCK) block below: blocking here while holding
         // LOCK would deadlock against receive()/receive(timeout), which need that same lock to
         // dequeue and release pressure via afterDequeue(...).

@@ -27,4 +27,33 @@ public interface QueuedConsumer {
     /** Whether whoever sends to the consumer is being made to wait. */
     boolean isBackPressured();
 
+    /**
+     * The exchanges the queue has been given since the application started, whether they still wait or not: the
+     * difference between two reads is what came in between them. It only grows, and starts from zero again with the
+     * application, so a smaller value than before means a restart.
+     * <p>
+     * An exchange is counted when it is handed to the consumer, before it is in the queue. So it counts also while back
+     * pressure holds its sender, and also when it then fails to be queued (its write to the durable inbox fails, or
+     * the sender is interrupted while it waits).
+     * <p>
+     * What is counted:
+     * <ul>
+     * <li>what a source or a {@code queue://} sender hands over;</li>
+     * <li>what recovery takes back from the durable inbox after a restart;</li>
+     * <li>a resubmission from the dead letter queue, which is a new run;</li>
+     * <li>an exchange that is given again, each time: by the retry channel when it cannot resume it at the step that
+     * failed, or by a source that delivers it twice.</li>
+     * </ul>
+     * <p>
+     * What is not counted:
+     * <ul>
+     * <li>the rest of a run of an exchange already counted: a retry at the step that failed, what goes on after a
+     * barrier, the result of an aggregate;</li>
+     * <li>the signal that stops the threads of the flow at shutdown;</li>
+     * <li>what a polling source returns from {@code poll()}, which runs without going into the queue (the
+     * {@code time://} source); what it hands over with {@code accept} is counted.</li>
+     * </ul>
+     */
+    long receivedExchanges();
+
 }
