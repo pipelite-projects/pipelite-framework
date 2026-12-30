@@ -61,6 +61,7 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
 
     protected final BlockingQueue<PriorityExchange> queue;
 
+    /** The exchanges given to the queue, see {@link QueuedConsumer#receivedExchanges}; also numbers them in the logs. */
     private final AtomicLong exchangeCount;
 
     /**
@@ -173,6 +174,11 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
         return pressureGate.isPressured();
     }
 
+    @Override
+    public long receivedExchanges() {
+        return exchangeCount.get();
+    }
+
     /**
      * What the pressure gate counts: the exchanges in the queue and the ones the dispatcher took out of it to keep
      * behind their key. Without the second, a key whose exchange is stuck would let the dispatcher empty the queue
@@ -221,7 +227,9 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
 
     @Override
     public void process(ExchangeImpl exchange) {
-        final long exchangeNumber = exchangeCount.incrementAndGet();
+        // The poison pill is not an exchange the flow was given: it takes no number, so it is not counted
+        final boolean poisonPill = isPoisonPill(exchange);
+        final long exchangeNumber = poisonPill ? exchangeCount.get() : exchangeCount.incrementAndGet();
         ExchangeImpl taken = exchange;
         try {
             preProcessExchange(exchange);
@@ -237,7 +245,7 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
             // by load, and something is by definition still draining the queue (the very threads
             // this pill is meant to stop), so pressure would eventually release on its own anyway —
             // there's no reason for doStop() to wait for that.
-            if (!isPoisonPill(exchange)) {
+            if (!poisonPill) {
                 // Before the write to the inbox, so that the entry carries it: what is given back after a restart has the
                 // same key as the first time (issue #40).
                 IdempotencyKeys.ensure(exchange, idempotencyKey, getFlowName());
@@ -364,7 +372,7 @@ public class EventDrivenConsumer extends DefaultConsumer implements DurableInbox
      * {@code target} has finished with it, whether it threw or not.
      */
     void resume(FlowNode target, ExchangeImpl exchange, Runnable onComplete) {
-        queue.add(PriorityExchange.forResumption(exchange, exchangeCount.incrementAndGet(), target, onComplete));
+        queue.add(PriorityExchange.forResumption(exchange, exchangeCount.get(), target, onComplete));
     }
 
     /** As {@link #resume}, for an exchange that starts a run of its own at {@code target} (issue #233). */

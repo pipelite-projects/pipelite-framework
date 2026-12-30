@@ -661,8 +661,8 @@ readings, cheap enough for a health check that runs every few seconds, say which
 `source-workers`, for the sources with a `concurrency` greater than one.
 
 |`getFlowQueueStatuses()`
-|The queue of each flow: the exchanges waiting, how many can wait before senders are made to wait, and whether they are
-being made to wait now.
+|The queue of each flow: the exchanges waiting, how many can wait before senders are made to wait, whether they are
+being made to wait now, and how many the queue has been <<_received_exchanges,given>>.
 
 |`getEndpointStatuses()`
 |For the sources of the flows and the endpoints they end with, whether they work: `UP`, `DOWN` or `UNKNOWN`, since when,
@@ -685,3 +685,18 @@ public EndpointStatus getStatus() {
     return status;   // kept by the adapter: status = status.asUp(), status = status.asDown("...")
 }
 ----
+
+=== Received exchanges
+
+`received()` says whether messages are arriving, and how many: `queued()` alone cannot, since a message that arrives and
+is taken between two reads leaves no trace in it. It only grows, so the difference between two reads is what came in
+between them. It starts from zero with the application: a smaller value than before means a restart.
+
+* An exchange counts as soon as it is handed to the flow: also while back pressure holds its sender, and also when it
+then fails to be queued, because the write to the <<_the_inbox,durable inbox>> fails for one.
+* After a restart, what is taken back from the inbox counts again. So does a resubmission from the dead letter queue,
+which is a new run, and an exchange each time it is given again.
+* The rest of a run does not count: a retry at the step that failed, what goes on after a barrier, the result of an
+aggregate.
+* For a flow whose source is polled, only what the source hands over with `accept` counts, as the `file://` source does.
+What `poll()` returns does not go into the queue: a `time://` flow stays at zero.

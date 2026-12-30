@@ -59,7 +59,7 @@ final class RuntimeStatusReader {
             if (flow.isPresent() && flow.get().isConsumerOfType(QueuedConsumer.class)) {
                 final QueuedConsumer consumer = flow.get().getConsumerAs(QueuedConsumer.class);
                 statuses.add(new FlowQueueStatus(flowName, consumer.queuedExchanges(), consumer.queueCapacity(),
-                    consumer.isBackPressured()));
+                    consumer.isBackPressured(), consumer.receivedExchanges()));
             }
         }
         statuses.sort(Comparator.comparing(FlowQueueStatus::flowName));

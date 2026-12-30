@@ -92,6 +92,11 @@ final class PollingSourceService extends ScheduledPollingConsumerService impleme
         return consumer.isBackPressured();
     }
 
+    @Override
+    public long receivedExchanges() {
+        return consumer.receivedExchanges();
+    }
+
     /** A stopped flow is not polled: its source keeps what it has open, and has nothing to stop. */
     @Override
     public FlowGate gate() {

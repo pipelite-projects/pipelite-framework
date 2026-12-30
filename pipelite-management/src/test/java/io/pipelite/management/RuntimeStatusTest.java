@@ -15,6 +15,7 @@
  */
 package io.pipelite.management;
 
+import io.pipelite.common.support.serialization.ObjectToByteArrayConverter;
 import io.pipelite.core.Pipelite;
 import io.pipelite.core.context.ConfigurablePipeliteContext;
 import io.pipelite.core.exchange.internal.DistributedIdentityGeneratorImpl;
@@ -30,6 +31,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -44,10 +46,13 @@ public class RuntimeStatusTest {
 
     private final CountDownLatch release = new CountDownLatch(1);
 
+    private SegmentedLogDurableInboxProvider inboxProvider;
+
     @Before
     public void setup() throws Exception {
-        context.setDurableInboxProvider(new SegmentedLogDurableInboxProvider(folder.newFolder("inbox").toPath(),
-            new DistributedIdentityGeneratorImpl()));
+        inboxProvider = new SegmentedLogDurableInboxProvider(folder.newFolder("inbox").toPath(),
+            new DistributedIdentityGeneratorImpl());
+        context.setDurableInboxProvider(inboxProvider);
         context.setMaxSourceWorkerPoolSize(3);
     }
 
@@ -82,16 +87,40 @@ public class RuntimeStatusTest {
         });
         sender.start();
 
+        // one is being processed, 20 wait and the sender of one more is held: it has arrived too
         Awaitility.await().atMost(10, TimeUnit.SECONDS)
             .until(() -> subject.getPoolStatuses().get(0).activeThreads() == 2
-                && subject.getFlowQueueStatuses().get(1).backPressured());
+                && subject.getFlowQueueStatuses().get(1).backPressured()
+                && subject.getFlowQueueStatuses().get(1).received() == 22);
         Assert.assertEquals(new PoolStatus("source-workers", 3, 2, 0, 0), subject.getPoolStatuses().get(0));
-        Assert.assertEquals(new FlowQueueStatus("slow", 20, 20, true), subject.getFlowQueueStatuses().get(1));
+        Assert.assertEquals(new FlowQueueStatus("slow", 20, 20, true, 22), subject.getFlowQueueStatuses().get(1));
+        // taken at once by the workers: nothing waits, and yet they are there
+        Assert.assertEquals(new FlowQueueStatus("fast", 0, 20, false, 2), subject.getFlowQueueStatuses().get(0));
 
         release.countDown();
         sender.join(10_000);
         Awaitility.await().atMost(10, TimeUnit.SECONDS)
-            .until(() -> subject.getFlowQueueStatuses().get(1).equals(new FlowQueueStatus("slow", 0, 20, false)));
+            .until(() -> subject.getFlowQueueStatuses().get(1)
+                .equals(new FlowQueueStatus("slow", 0, 20, false, 30)));
+    }
+
+    @Test
+    public void whatIsTakenBackFromTheInboxAfterARestartIsCounted() {
+        inboxProvider.forFlow("orders").enqueue(
+            new ObjectToByteArrayConverter().convert(context.createExchange("pending")), Map.of());
+        context.registerFlowDefinition(Pipelite.defineFlow("orders")
+            .fromSource("queue://orders")
+            .process("nothing", (exchange, contribution) -> { })
+            .build());
+
+        context.start();
+
+        Assert.assertEquals(1, subject.getFlowQueueStatuses().get(0).received());
+    }
+
+    @Test
+    public void theRecordStillBuildsWithoutTheCount() {
+        Assert.assertEquals(new FlowQueueStatus("orders", 1, 20, false, 0), new FlowQueueStatus("orders", 1, 20, false));
     }
 
     @Test

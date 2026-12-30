@@ -90,6 +90,18 @@ public class PollingSourceConsumerTest {
     }
 
     @Test
+    public void whatIsQueuedIsCounted_whatThePollReturnsIsNot() {
+        payloadsToPoll.add("polled");
+        subject.consume(exchangeFactory.createExchange("accepted"));
+
+        subject.receive();
+        subject.receive();
+
+        Assert.assertEquals("the polled exchange did not go into the queue", 1, subject.receivedExchanges());
+        Assert.assertEquals(0, subject.queuedExchanges());
+    }
+
+    @Test
     public void givenNothingDeclared_thenWhatTheSourcePollsGetsAGeneratedKey() {
         payloadsToPoll.add("polled");
 
