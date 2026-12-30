@@ -50,7 +50,8 @@ public interface SourceContext {
      * Hands an exchange to the framework. It returns when the exchange has been accepted: written to the
      * durable inbox and queued, applying the backpressure of the flow. It throws when the exchange could
      * not be accepted, and the source must then not acknowledge its input (a Kafka source does not commit
-     * the offsets).
+     * the offsets). The one caller that is never made to wait is a {@link PollingSource} handing over from
+     * inside its {@code poll}, see there.
      */
     void accept(Exchange exchange);
 

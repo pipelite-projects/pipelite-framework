@@ -20,7 +20,8 @@ package io.pipelite.management;
  *
  * @param flowName      the flow
  * @param queued        the exchanges waiting to be processed
- * @param capacity      how many can wait before whoever sends to the flow is made to wait
+ * @param capacity      how many can wait before whoever sends to the flow is made to wait; {@code queued} can be
+ *                      more, when a polled source handed over several records at once
  * @param backPressured whether senders are being made to wait now
  */
 public record FlowQueueStatus(String flowName, int queued, int capacity, boolean backPressured) {

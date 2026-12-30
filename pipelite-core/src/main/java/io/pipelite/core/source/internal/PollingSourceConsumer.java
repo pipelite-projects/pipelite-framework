@@ -32,13 +32,17 @@ import java.util.Map;
  * from the durable inbox is delivered before anything new is polled), then the adapter's {@link
  * PollingSource}. A source that reads several records at once hands them over with {@code accept}, which
  * queues them, and returns {@code null} from {@code poll}: what it handed over is taken from the queue
- * right after, in the same call.
+ * right after, in the same call. The thread that polls is the one that takes from the queue, so what it
+ * hands over from {@code poll} is queued without waiting for room, however much it is; the source is not
+ * polled again until the queue is empty.
  */
 final class PollingSourceConsumer extends DefaultPollingConsumer implements ExchangeFactoryAware {
 
     private final PollingSource source;
     private ExchangeFactory exchangeFactory;
     private volatile HeaderSelection headerSelection = HeaderSelection.none();
+    /** The thread that is in the source's {@code poll()}, if any. */
+    private volatile Thread pollingThread;
 
     PollingSourceConsumer(Endpoint endpoint, PollingSource source) {
         super(endpoint);
@@ -72,12 +76,26 @@ final class PollingSourceConsumer extends DefaultPollingConsumer implements Exch
         if (queued != null) {
             return queued;
         }
-        final Exchange polled = source.poll();
+        final Exchange polled = poll();
         if (polled != null) {
             final ExchangeImpl exchange = SourceExchanges.asExchangeImpl(polled);
             return takeIn(exchange);
         }
         return super.receive(0);
+    }
+
+    private Exchange poll() {
+        pollingThread = Thread.currentThread();
+        try {
+            return source.poll();
+        } finally {
+            pollingThread = null;
+        }
+    }
+
+    @Override
+    protected boolean waitsForRoom() {
+        return Thread.currentThread() != pollingThread;
     }
 
     @Override
