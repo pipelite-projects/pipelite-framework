@@ -27,7 +27,7 @@ can import the bill of materials once, and declare the artifacts without a versi
     <dependencies>
         <dependency>
             <groupId>{project-group-id}</groupId>
-            <artifactId>pipelite-bom</artifactId>
+            <artifactId>pipelite-framework-bom</artifactId>
             <version>{project-version}</version>
             <type>pom</type>
             <scope>import</scope>

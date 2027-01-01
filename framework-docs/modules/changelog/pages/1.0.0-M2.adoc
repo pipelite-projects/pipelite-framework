@@ -99,7 +99,7 @@ the headers the flow chose to send and that an adapter with headers overrides.
 
 == Build
 
-* *A bill of materials.* `pipelite-bom` manages the version of every published module: import it once and
+* *A bill of materials.* `pipelite-framework-bom` manages the version of every published module: import it once and
 declare the artifacts without a version (see xref:getting-started:installation.adoc[Installation]).
 
 == Fixed
