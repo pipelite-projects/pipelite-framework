@@ -10,11 +10,11 @@
         <relativePath>../pom.xml</relativePath>
     </parent>
 
-    <artifactId>pipelite-bom</artifactId>
+    <artifactId>pipelite-framework-bom</artifactId>
     <packaging>pom</packaging>
 
-    <name>Pipelite Bill of Materials</name>
-    <description>Aligns the versions of the Pipelite artifacts: import it, then declare them without a version</description>
+    <name>Pipelite Framework Bill of Materials</name>
+    <description>Aligns the versions of the Pipelite Framework artifacts: import it, then declare them without a version</description>
 
     <build>
         <plugins>
